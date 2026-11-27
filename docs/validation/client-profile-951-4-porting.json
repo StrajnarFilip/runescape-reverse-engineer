@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "status": "research_only_not_runtime_profile",
+  "executable_name": "rs2client.exe",
+  "executable_sha256": "b0094eed5448b5bb805d9a9a6a13d4e685c341231071c2f5da07ee83118c80f9",
+  "file_versions": [
+    "951-4"
+  ],
+  "image_size": "0x1af0000",
+  "previous_profile": "profile_951_3.json",
+  "previous_sha256": "fd8afd32f9829b1fb0a953b238c504e75526b7af5e2920120aa027777a358d45",
+  "exact_hash_match": false,
+  "signatures": [
+    {
+      "previous_rva": "0x356b0",
+      "pattern_bytes": 11,
+      "exact_match_count": 2,
+      "candidates": [
+        {
+          "rva": "0x35760",
+          "enclosing_function_rva": null
+        },
+        {
+          "rva": "0x34ab67",
+          "enclosing_function_rva": "0x34ab50"
+        }
+      ],
+      "candidates_truncated": false
+    },
+    {
+      "previous_rva": "0x466d60",
+      "pattern_bytes": 20,
+      "exact_match_count": 0,
+      "candidates": [],
+      "candidates_truncated": false
+    },
+    {
+      "previous_rva": "0xc08610",
+      "pattern_bytes": 20,
+      "exact_match_count": 1,
+      "candidates": [
+        {
+          "rva": "0xc08fe0",
+          "enclosing_function_rva": "0xc08fe0"
+        }
+      ],
+      "candidates_truncated": false
+    },
+    {
+      "previous_rva": "0xc08db0",
+      "pattern_bytes": 20,
+      "exact_match_count": 1,
+      "candidates": [
+        {
+          "rva": "0xc09780",
+          "enclosing_function_rva": "0xc09780"
+        }
+      ],
+      "candidates_truncated": false
+    },
+    {
+      "previous_rva": "0xc50b70",
+      "pattern_bytes": 16,
+      "exact_match_count": 2,
+      "candidates": [
+        {
+          "rva": "0x36c590",
+          "enclosing_function_rva": null
+        },
+        {
+          "rva": "0xc51540",
+          "enclosing_function_rva": null
+        }
+      ],
+      "candidates_truncated": false
+    },
+    {
+      "previous_rva": "0xc42f80",
+      "pattern_bytes": 16,
+      "exact_match_count": 1,
+      "candidates": [
+        {
+          "rva": "0xc43950",
+          "enclosing_function_rva": "0xc43950"
+        }
+      ],
+      "candidates_truncated": false
+    },
+    {
+      "previous_rva": "0xcd0870",
+      "pattern_bytes": 16,
+      "exact_match_count": 2,
+      "candidates": [
+        {
+          "rva": "0xcd1250",
+          "enclosing_function_rva": "0xcd1250"
+        },
+        {
+          "rva": "0x101e5a0",
+          "enclosing_function_rva": "0x101e5a0"
+        }
+      ],
+      "candidates_truncated": false
+    },
+    {
+      "previous_rva": "0x72401e",
+      "pattern_bytes": 16,
+      "exact_match_count": 1,
+      "candidates": [
+        {
+          "rva": "0x7243be",
+          "enclosing_function_rva": null
+        }
+      ],
+      "candidates_truncated": false
+    },
+    {
+      "previous_rva": "0xc36ea0",
+      "pattern_bytes": 24,
+      "exact_match_count": 1,
+      "candidates": [
+        {
+          "rva": "0xc37870",
+          "enclosing_function_rva": "0xc37870"
+        }
+      ],
+      "candidates_truncated": false
+    },
+    {
+      "previous_rva": "0x71b590",
+      "pattern_bytes": 24,
+      "exact_match_count": 3,
+      "candidates": [
+        {
+          "rva": "0x71b930",
+          "enclosing_function_rva": "0x71b930"
+        },
+        {
+          "rva": "0x71b9c0",
+          "enclosing_function_rva": "0x71b9c0"
+        },
+        {
+          "rva": "0x71ba50",
+          "enclosing_function_rva": "0x71ba50"
+        }
+      ],
+      "candidates_truncated": false
+    }
+  ],
+  "registry_candidates": [
+    {
+      "instruction_rva": "0x466e10",
+      "enclosing_function_rva": "0x466e10",
+      "root_pointer_rva": "0x1721ef0",
+      "registry_rva_candidate": "0x1721ee0",
+      "target_in_writable_section": true,
+      "layout_validated": false
+    }
+  ],
+  "runtime_profile_changed": false,
+  "limitations": [
+    "Exact signature matches do not establish unchanged structures or live semantics.",
+    "A function boundary does not disambiguate repeated implementations.",
+    "Registry candidates need callback-domain and vtable verification.",
+    "UI, spatial, encounter and other module-specific guards need separate porting.",
+    "No process memory, player identity, raw capture or game binary is included."
+  ],
+  "date": "2026-11-27",
+  "native_reader_refusal": {
+    "status": "unavailable",
+    "reason": "unsupported_client",
+    "message": "Unsupported executable SHA-256; offsets not used",
+    "executable_sha256": "b0094eed5448b5bb805d9a9a6a13d4e685c341231071c2f5da07ee83118c80f9",
+    "sample_sequence": 2,
+    "observed_native_ns": 91925835317500,
+    "player_health": null,
+    "player_adrenaline": null,
+    "scene_epoch": 0
+  },
+  "route_preflight_log": "training-data/telos-route-20261127T195913.937279Z-preflight.jsonl",
+  "automatic_route_verified": false
+}

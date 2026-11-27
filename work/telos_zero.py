@@ -3742,6 +3742,11 @@ def run(reader, args, board, attempt=None, *, cleanup=None):
         labels[SPELLBOOK_SWAP] = args.spellbook_swap
     if args.reacquire:
         labels["Target Cycle"], labels["Opening Attack"] = args.reacquire
+    user_movement = getattr(args, "user_movement", False)
+    if user_movement:
+        for ability in MOVEMENT_ABILITIES | {"Dive"}:
+            labels.pop(ability, None)
+        emit("movement_owner", owner="user", automatic_movement=False, automatic_camera=False)
     layout = None
     if getattr(args, "displayed_keys", False):
         layout, scan_for_key = window_keyboard_layout(window)
@@ -4004,7 +4009,7 @@ def run(reader, args, board, attempt=None, *, cleanup=None):
         emit(
             "p1_rotation_configured",
             bindings=opening.locations,
-            movement_source="native_practice_mechanics",
+            movement_source="user" if user_movement else "native_practice_mechanics",
             live_validated=False,
             production_prayer_timing_validated=False,
         )
@@ -4486,7 +4491,8 @@ def run(reader, args, board, attempt=None, *, cleanup=None):
                 golems=golems,
             )
         prayer_tenths = None if prayer_raw is None else prayer_raw & PRAYER_POINTS_MASK
-        camera_step(phase, actions)
+        if not user_movement:
+            camera_step(phase, actions)
         if not phase_one_started:
             if hp_known:
                 emit("engaged", boss_hp=boss.health_current, phase=phase, player_hp=hp)
@@ -4809,6 +4815,9 @@ def run(reader, args, board, attempt=None, *, cleanup=None):
         dispatch_opening(deferred=action is not None or phase_one.pending is not None)
         dispatch_damage(boss, phase, phase_one, deferred=action is not None)
         restore_prayer(prayer_tenths)
+        if user_movement:
+            time.sleep(POLL_SECONDS)
+            continue
         remember_floor(phase, boss)
         movement_busy = phase_one.owns_movement(reader.monotonic_ns(), received_tick)
         if phase is not None and phase >= 4:
@@ -4981,6 +4990,11 @@ def main(argv=None, *, attempt_directory=None):
         help="Supplement mechanics with non-channel damage; also enabled after ordered P1",
     )
     parser.add_argument(
+        "--user-movement",
+        action="store_true",
+        help="Leave Surge, Escape, Dive, arena movement and camera control to the operator",
+    )
+    parser.add_argument(
         "--legacy-unmodified-bar-keys",
         action="store_true",
         help="Use the older Compatibility Mode account's unmodified-key calibration and defaults",
@@ -5104,6 +5118,8 @@ def main(argv=None, *, attempt_directory=None):
     if args.duration is not None and args.duration <= 0:
         parser.error("Duration must be positive")
     approach_points = (args.frame, args.approach, args.melee)
+    if args.user_movement and (any(approach_points) or args.auto_retaliate is not None):
+        parser.error("--user-movement excludes automatic approach and auto-retaliate clicks")
     # The operator wakes Telos unless every screenshot point for the automatic approach is set.
     args.manual_engage = not any(approach_points)
     if live_input and not args.manual_engage and not all(approach_points):

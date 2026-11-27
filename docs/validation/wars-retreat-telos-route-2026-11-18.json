@@ -64,7 +64,14 @@
       0
     ],
     "anchor_portability_validated": false,
-    "automatic_position_gate_implemented": false,
+    "automatic_position_gate_implemented": true,
+    "automatic_position_gate_validation": "Offline tests cover the missing diagonal, translated scene anchor, stale/missing poses, wrong facing/plane and movement between arming and first input. No live automatic route replay has passed.",
+    "offline_checks": {
+      "date": "2026-11-27",
+      "ctest_targets_passed": 16,
+      "python_tests_passed": 607,
+      "combat_movement_owner": "User; runner excludes Surge, Escape, Dive, camera changes and arena clicks with --user-movement."
+    },
     "automatic_reproduction_verified": false,
     "acceptance_requirement": "Fresh native state confirms the correct scene-relative starting tile before the rotation begins."
   }

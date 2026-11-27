@@ -729,6 +729,11 @@ class P1AttemptTests(unittest.TestCase):
                 },
                 "telos": {"phase": None if dormant else 1},
                 "player": {
+                    "tile": {
+                        "value": {"x": 1012, "y": 995, "plane": 0},
+                        "age_ms": 0,
+                        "source": "synthetic_spatial",
+                    },
                     "effects": {
                         "status": "partial",
                         "source": "native_memory",
@@ -768,6 +773,16 @@ class P1AttemptTests(unittest.TestCase):
                             "runtime_id": 7,
                             "config_id": 22892 if dormant else 22891,
                             "health": {"current": 100000, "max": 100000},
+                            "tile": {
+                                "value": {"x": 1000, "y": 1000, "plane": 0},
+                                "age_ms": 0,
+                                "source": "synthetic_spatial",
+                            },
+                            "facing": {
+                                "value": {"angle": 0, "unit": "degrees"},
+                                "age_ms": 0,
+                                "source": "synthetic_spatial",
+                            },
                         }
                     ],
                 },

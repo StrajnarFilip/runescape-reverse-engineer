@@ -13,6 +13,14 @@
   "acknowledgement_timeout_ms": 2500,
   "client_sha256": "fd8afd32f9829b1fb0a953b238c504e75526b7af5e2920120aa027777a358d45",
   "starting_equipment": {"main_hand": 52061, "off_hand": 52063},
+  "starting_position": {
+    "anchor_config_id": 22892,
+    "player_offset_from_anchor": [12, -5, 0],
+    "anchor_facing_degrees": 0,
+    "source": "Native spatial capture and user-confirmed diagonal step, 2026-11-18",
+    "reference": "docs/validation/wars-retreat-telos-route-2026-11-18.json",
+    "automatic_reproduction_verified": false
+  },
   "perk_observations": [
     {
       "name": "Relentless",

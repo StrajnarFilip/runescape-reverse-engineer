@@ -60,6 +60,7 @@ class InputBackendSelectionTests(unittest.TestCase):
                 ["--input-backend", "arduino", "--pid", "123"],
                 ["--input-backend", "win32", "--port", "COM8", "--pid", "123"],
                 ["--input-backend", "win32", "--pid", "123", "--replay", "capture.jsonl"],
+                ["--input-backend", "win32", "--pid", "123", "--user-movement", "--frame", "x"],
             ):
                 with self.subTest(arguments=arguments), redirect_stderr(io.StringIO()):
                     with self.assertRaises(SystemExit):
@@ -1866,6 +1867,83 @@ class PracticeRunTests(unittest.TestCase):
                 ):
                     run(reader, args, board)
         board.tap.assert_not_called()
+
+    def test_user_movement_keeps_prayers_but_sends_no_camera_or_movement_input(self):
+        run = controller["run"]
+        reader, board, keys = Mock(), Mock(), Mock()
+        keys.get_async_key_state.return_value = 0
+        reader.combat.scene_epoch = 1
+        reader.position.valid = False
+        reader.spatial.player.valid_mask = 0
+        reader.abilities = []
+        reader.drain_npc_action_events.return_value = ([], 0)
+        reader.drain_player_hit_events.return_value = ([], 0)
+        reader.active_prayer.side_effect = [Prayer.NONE] + [Prayer.MELEE] * 10
+        clock = 10 * SECOND_NS
+        reader.monotonic_ns.return_value = clock
+        info = SimpleNamespace(
+            pid=1, process_creation_time=2, monotonic_ns=clock, status=Status.AVAILABLE, sequence=1
+        )
+        player = Mock(clock_stalled_ns=0, gcd_reason=Reason.NONE, gcd_remaining_ms=0)
+        player.variable.side_effect = {Variable.PRAYER_PACKED: 990}.get
+        dormant = SimpleNamespace(config_id=22892, instance_id=3)
+        active = SimpleNamespace(
+            config_id=22891,
+            instance_id=4,
+            flags=NPCFlags.HEALTH,
+            health_max=400_000,
+            health_current=400_000,
+        )
+        args = SimpleNamespace(
+            freedom="U",
+            anticipation="A",
+            hurricane=None,
+            surge="V",
+            escape="Alt+V",
+            dive="Shift+V",
+            user_movement=True,
+            reacquire=None,
+            continue_phase_two=True,
+            frame=None,
+            melee=None,
+            approach=None,
+            observe_transition=False,
+            manual_engage=True,
+            flick_melee_key="Ctrl+F4",
+            flick_magic_key="Ctrl+F1",
+            flick_soul_split_key="Ctrl+F3",
+        )
+        console = SimpleNamespace(GameWindow=Mock(), frame_target=Mock(), move_pointer=Mock())
+        samples = [(info, player, dormant, None, 9900)] * 3 + [
+            (info, player, active, 1, 9900),
+            (info, player, active, 1, 0),
+        ]
+        globals_mock = {
+            "ManualPrayerKeys": Mock(return_value=keys),
+            "boss_sample": Mock(side_effect=samples),
+            "player_hit_splats_record": Mock(return_value={}),
+            "telos_actions": Mock(return_value=[event(1, AUTO)]),
+            "cooldowns": Mock(return_value={}),
+            "log": Mock(),
+        }
+        with patch.dict(sys.modules, {"game_console": console}), patch("time.sleep"):
+            with patch.dict(run.__globals__, globals_mock):
+                with self.assertRaisesRegex(RuntimeError, "Player HP reached zero"):
+                    run(reader, args, board)
+        # A normal auto cue would start the automatic camera lift without this setting.
+        board.event.assert_not_called()
+        board.command.assert_not_called()
+        console.GameWindow.assert_not_called()
+        console.move_pointer.assert_not_called()
+        for call in globals_mock["cooldowns"].call_args_list:
+            self.assertFalse({"Surge", "Escape", "Dive"} & call.args[1].keys())
+        self.assertEqual(
+            [[key.name for key in call.args[0]] for call in board.tap.call_args_list],
+            [["CTRL", "F4"]],
+        )
+        globals_mock["log"].assert_any_call(
+            "movement_owner", owner="user", automatic_movement=False, automatic_camera=False
+        )
 
     def test_focus_loss_pauses_input_instead_of_stopping(self):
         run = controller["run"]

@@ -144,8 +144,24 @@ of `(-1, +1, 0)`. The recorded dormant Telos tile is `(9939, 147, 0)`, giving a
 final player offset of `(12, -5, 0)`. These coordinates belong to that captured
 scene; the offset's portability across instances remains unverified. Future
 route execution must confirm the correct starting position from fresh native
-state before beginning the opening. The automatic position gate is not yet
-implemented, and no automatic route replay has passed.
+state before beginning the opening. The automatic position gate is now
+implemented and offline-tested: it resolves the fresh dormant Telos actor,
+requires this relative offset on the same plane and the recorded 0-degree
+anchor facing, and checks again before the first ability. It rejects stale or
+missing poses and does not reuse the absolute instance coordinates. It releases
+the positioning restriction after the first ability so the operator can perform
+the staging Surge and combat movement. No automatic route replay has passed.
+
+**Current trial ownership:** `--user-movement` leaves Surge, Escape, Dive, ground
+movement and camera changes to the operator during combat. Prayers, defensive
+abilities and the ordered rotation remain connected; Greater Barge remains
+part of the rotation. This setting does not establish live timing correctness.
+
+**Client update, November 27:** the installed executable is version 951-4, with
+a different hash from both supported profiles. The C reader rejects it before
+following offsets. Static signature matches are porting leads, not validation
+of live state or permission to reuse the 951-3 combat profile. Route reproduction
+is pending the intended account and a validated profile for the updated client.
 
 The durable [decoded route](../../training-data/telos-route-20261118-manual.jsonl)
 retains step times and native waypoints. The

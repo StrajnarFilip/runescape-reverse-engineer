@@ -12,15 +12,37 @@ Running
 Build the DLL/catalog and replace ``CURRENT_PID`` with the intended process::
 
     $env:PYTHONPATH = 'python'
-    python work/telos_zero.py --pid CURRENT_PID --input-backend win32 --ordered-p1
+    python work/telos_zero.py --pid CURRENT_PID --input-backend win32 --ordered-p1 --user-movement
 
 F12 stops this controller. Focus loss pauses input. The process lifetime and
 scene remain pinned. The opening requires original profile 951-3, native
 in-instance evidence from VARP 6359, dormant Telos, dual Lengs, Deflect Melee
 and at least 115% observed adrenaline. Dormant Telos outside the instance cannot
 arm it. Enrage is metadata, not a required equality to 300%. The agent or
-operator handles preparation, entry and the staging Surge. The existing
-mechanic controller owns combat movement.
+operator handles preparation, entry and the staging Surge. With
+``--user-movement``, the operator also owns fight movement: the controller
+removes Surge, Escape and Dive, skips camera changes and arena clicks, and
+retains prayers, defensive abilities and the ordered damage rotation. Greater
+Barge remains an explicit combat ability in the rotation. Automatic approach
+and auto-retaliate click arguments cannot be combined with this setting.
+Without it, the existing mechanic controller retains its movement helpers.
+
+The opening now requires a fresh starting-position match before arming and
+again immediately before the first input. It resolves the current dormant
+Telos actor (config 22892) and requires the player's tile at offset
+``(12, -5, 0)`` from it, on the same plane, with the recorded anchor facing
+0 degrees. This is the demonstrated endpoint after the one-tile diagonal
+step. Missing/stale poses, another orientation or a mismatching tile block
+the opening. Later movement is allowed after the first input. The
+``p1_start_position_confirmed`` event retains the anchor lifetime, observed
+and expected tiles, sample sequence and native time. These are offline-tested
+guards; automatic route reproduction and portability across live instances
+remain unverified.
+
+The executable installed on November 27 reports version 951-4 and is not yet
+a supported profile. It must not be substituted for the opening's pinned
+951-3 hash. Until its native profile is ported and validated, the reader
+reports unsupported and this command cannot arm on that executable.
 
 Win32 submits each prepared batch in one balanced input call. Three 50 ms
 presses would otherwise overrun the shared 100 ms snapshot guard. OS insertion

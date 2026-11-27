@@ -446,6 +446,55 @@ class IntegratedP1Rotation(P1ActionEvidence):
                 return "event_queue_loss_or_unknown:" + name
         return None
 
+    def start_position(self, world):
+        """Check the demonstrated start against fresh dormant-Telos spatial data.
+
+        Instanced absolute tiles are never reused. The exact recorded offset
+        applies only to the observed dormant form and orientation. Check before
+        arming and again before the first input; movement after that belongs to
+        the operator/mechanic owner, including the staging Surge.
+        """
+        policy = self.template.document.get("starting_position") or {}
+        offset = policy.get("player_offset_from_anchor")
+        if (
+            policy.get("anchor_config_id") != 22892
+            or not isinstance(offset, tuple)
+            or len(offset) != 3
+            or any(type(value) is not int for value in offset)
+            or offset[2] != 0
+            or policy.get("anchor_facing_degrees") != 0
+        ):
+            return dict(valid=False, reason="starting_position_policy_unavailable")
+        target = self.template._encounter_npc(world)
+        if target is None or target.config_id != policy["anchor_config_id"]:
+            return dict(valid=False, reason="dormant_anchor_unavailable")
+        anchors = [
+            npc
+            for npc in world.npcs.value
+            if npc.instance_id.value == target.instance_id
+            and npc.runtime_id.value == target.runtime_id
+        ]
+        if len(anchors) != 1:
+            return dict(valid=False, reason="dormant_anchor_ambiguous")
+        anchor = anchors[0]
+        if not all(self._fresh(value) for value in (world.player.tile, anchor.tile, anchor.facing)):
+            return dict(valid=False, reason="start_pose_unavailable_or_stale")
+        if anchor.facing.value.unit != "degrees" or anchor.facing.value.angle % 360 != 0:
+            return dict(valid=False, reason="anchor_orientation_not_calibrated")
+        player, origin = world.player.tile.value, anchor.tile.value
+        observed = [player.x, player.y, player.plane]
+        expected = [origin.x + offset[0], origin.y + offset[1], origin.plane]
+        return dict(
+            valid=observed == expected,
+            reason=None if observed == expected else "required_diagonal_start_not_reached",
+            player_tile=observed,
+            expected_tile=expected,
+            anchor_tile=[origin.x, origin.y, origin.plane],
+            anchor_instance_id=target.instance_id,
+            anchor_runtime_id=target.runtime_id,
+            required_offset=list(offset),
+        )
+
     def _report(self):
         state = (
             self.reason,
@@ -485,7 +534,12 @@ class IntegratedP1Rotation(P1ActionEvidence):
                 return self.finish(guard)
             self.reason = guard
             return self._report()
+        armed_position = None
         if self.engine is None:
+            position = self.start_position(world)
+            if not position["valid"]:
+                self.reason = "waiting_for_rotation_start_position:" + position["reason"]
+                return self._report()
             actor = self.template._encounter_npc(world)
             weapon_special = next(
                 action
@@ -520,11 +574,17 @@ class IntegratedP1Rotation(P1ActionEvidence):
                 return self._report()
             self.engine = self.template
             self.engine.session = world.session
+            armed_position = dict(
+                event="p1_start_position_confirmed",
+                sample_sequence=world.sample_sequence,
+                observed_native_ns=world.observed_ns,
+                **position,
+            )
         if self._fresh(world.player.health.current) and world.player.health.current.value == 0:
             return self.finish("player_hp_zero")
         if self._fresh(world.telos.phase) and world.telos.phase.value != 1:
             return self.finish("phase_one_ended")
-        events = []
+        events = [] if armed_position is None else [armed_position]
         for identifier, (action, before, sent_ns) in tuple(self.optional_items.items()):
             if world.sample_sequence > before.sample_sequence and world.observed_ns > sent_ns:
                 outcome = (
@@ -600,6 +660,11 @@ class IntegratedP1Rotation(P1ActionEvidence):
         guard = self._guard(world)
         if guard or self.writer.focus_checker(world) is not True:
             return []
+        if self.engine.index == 0:
+            position = self.start_position(world)
+            if not position["valid"]:
+                self.reason = "waiting_for_rotation_start_position:" + position["reason"]
+                return self._report()
         readiness = {
             action["id"]: Observation(True, 0, "native_state_attempt_permission")
             for action in self.engine.current_step["actions"]

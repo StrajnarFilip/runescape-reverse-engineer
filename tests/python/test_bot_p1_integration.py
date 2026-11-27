@@ -224,6 +224,52 @@ class IntegratedP1Tests(unittest.TestCase):
         self.assertIsNone(self.opening.engine)
         self.assertEqual(self.fixture.calls, [])
 
+    def test_required_diagonal_step_blocks_all_opening_input_until_position_matches(self):
+        record, _ = self.world()
+        record["player"]["tile"]["value"].update(x=1013, y=994)
+        world = self.use(record)
+        self.opening.observe(world)
+        self.opening.dispatch(world)
+        self.assertIsNone(self.opening.engine)
+        self.assertIn("required_diagonal_start_not_reached", self.opening.reason)
+        self.assertEqual(self.fixture.calls, [])
+        record, world = self.world()
+        events = self.opening.observe(world)
+        self.assertTrue(any(row["event"] == "p1_start_position_confirmed" for row in events))
+        self.opening.dispatch(world)
+        self.assertEqual(len(self.fixture.calls), 1)
+
+    def test_start_check_uses_current_anchor_not_recorded_absolute_instance_tiles(self):
+        record, _ = self.world()
+        record["npcs"]["entities"][0]["tile"]["value"].update(x=5000, y=6000, plane=2)
+        record["player"]["tile"]["value"].update(x=5012, y=5995, plane=2)
+        self.opening.observe(self.use(record))
+        self.assertIsNotNone(self.opening.engine)
+
+    def test_missing_stale_rotated_or_wrong_plane_start_pose_never_arms(self):
+        for failure in ("missing", "stale", "rotated", "plane"):
+            record, _ = self.world()
+            if failure == "missing":
+                record["player"].pop("tile")
+            elif failure == "stale":
+                record["npcs"]["entities"][0]["tile"]["age_ms"] = 151
+            elif failure == "rotated":
+                record["npcs"]["entities"][0]["facing"]["value"]["angle"] = 90
+            else:
+                record["player"]["tile"]["value"]["plane"] = 1
+            self.opening.observe(self.use(record))
+            self.assertIsNone(self.opening.engine, failure)
+        self.assertEqual(self.fixture.calls, [])
+
+    def test_position_is_rechecked_if_character_moves_between_arm_and_first_dispatch(self):
+        _, world = self.world()
+        self.opening.observe(world)
+        self.assertIsNotNone(self.opening.engine)
+        record, _ = self.world()
+        record["player"]["tile"]["value"]["x"] += 1
+        self.opening.dispatch(self.use(record))
+        self.assertEqual(self.fixture.calls, [])
+
     def test_berserk_cooldown_blocks_preparation_before_devotion_is_spent(self):
         record, _ = self.world()
         self.fixture.cooldown(record, 14707)

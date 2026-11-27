@@ -135,6 +135,13 @@ Python:
   and the tracker. Additive changes only.
 
 Research scripts in ``work/`` import shared paths from ``work/workspace.py``.
+``work/audit_client_profile.py --output work/client-profile-audit.json`` compares
+the installed PE with a pinned profile without attaching to the game. It records
+all exact code matches, ambiguity and a registry-load candidate, but never
+selects offsets or modifies runtime profiles. The November 27 static 951-4
+porting report is ``docs/validation/client-profile-951-4-porting.json``; its
+native preflight remains unsupported. Port module-specific spatial, UI and
+encounter guards as well as the core registry before attempting route replay.
 
 Checks
 ------
