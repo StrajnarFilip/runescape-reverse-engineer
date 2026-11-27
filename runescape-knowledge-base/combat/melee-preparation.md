@@ -158,10 +158,16 @@ abilities and the ordered rotation remain connected; Greater Barge remains
 part of the rotation. This setting does not establish live timing correctness.
 
 **Client update, November 27:** the installed executable is version 951-4, with
-a different hash from both supported profiles. The C reader rejects it before
-following offsets. Static signature matches are porting leads, not validation
-of live state or permission to reuse the 951-3 combat profile. Route reproduction
-is pending the intended account and a validated profile for the updated client.
+a different hash from the two earlier profiles. The initial preflight rejected
+it before following offsets. It now has an independently mapped acquisition
+profile: a read-only 151-sample check observed player fields, valid tiles, native
+bar labels and advancing received ticks. Vtables moved by different amounts;
+the port resolves their native references rather than applying one shift.
+The check was on the other account and issued no inputs. New-build Telos cues,
+phase semantics, special deadlines and protection windows remain unvalidated;
+the practice runner refuses combat input on 951-4. Route reproduction still
+needs the intended account and fresh anchor/position checks. See the
+[profile evidence](../../docs/client-profiles.rst).
 
 The durable [decoded route](../../training-data/telos-route-20261118-manual.jsonl)
 retains step times and native waypoints. The

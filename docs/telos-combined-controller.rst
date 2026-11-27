@@ -39,10 +39,13 @@ and expected tiles, sample sequence and native time. These are offline-tested
 guards; automatic route reproduction and portability across live instances
 remain unverified.
 
-The executable installed on November 27 reports version 951-4 and is not yet
-a supported profile. It must not be substituted for the opening's pinned
-951-3 hash. Until its native profile is ported and validated, the reader
-reports unsupported and this command cannot arm on that executable.
+The executable installed on November 27 reports version 951-4. Its acquisition
+profile now reads core fields, spatial data, UI labels and received ticks.
+The controller refuses combat input on it before constructing live controls;
+the opening's pinned 951-3 hash is also unchanged. Special-effect deadline units,
+Telos phase semantics and protection timing are not inherited through the port.
+See ``docs/client-profiles.rst`` and the profile's validation report. No automatic
+route replay or fight on the new build has been verified.
 
 Win32 submits each prepared batch in one balanced input call. Three 50 ms
 presses would otherwise overrun the shared 100 ms snapshot guard. OS insertion
@@ -86,6 +89,11 @@ Logging
 -------
 
 All events share the attempt's schema-1 JSONL sequence in ``training-data/``.
+Startup opens that log before resolving enrage or bindings. A fresh native
+``input_profile_observed`` event precedes the profile check and any input-backend
+construction; a refused profile closes an incomplete attempt with its reason.
+``practice_enrage_resolved`` supplies the later resolved label when startup
+continues, so an initially unknown enrage is not invented in the header.
 ``p1_key_batch_requested`` precedes input. ``p1_key_input`` records descriptors,
 native start/end times and balanced versus uncertain delivery. A partial Win32
 insertion identifies the inserted prefix, releases held keys and latches a

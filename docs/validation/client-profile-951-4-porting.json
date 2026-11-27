@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "status": "research_only_not_runtime_profile",
+  "status": "acquisition_supported_combat_validation_pending",
   "executable_name": "rs2client.exe",
   "executable_sha256": "b0094eed5448b5bb805d9a9a6a13d4e685c341231071c2f5da07ee83118c80f9",
   "file_versions": [
@@ -157,7 +157,7 @@
       "layout_validated": false
     }
   ],
-  "runtime_profile_changed": false,
+  "runtime_profile_changed": true,
   "limitations": [
     "Exact signature matches do not establish unchanged structures or live semantics.",
     "A function boundary does not disambiguate repeated implementations.",
@@ -166,7 +166,10 @@
     "No process memory, player identity, raw capture or game binary is included."
   ],
   "date": "2026-11-27",
-  "native_reader_refusal": {
+  "route_preflight_log": "training-data/telos-route-20261127T195913.937279Z-preflight.jsonl",
+  "automatic_route_verified": false,
+  "runtime_profile": "profiles/profile_951_4.json",
+  "historical_native_reader_refusal": {
     "status": "unavailable",
     "reason": "unsupported_client",
     "message": "Unsupported executable SHA-256; offsets not used",
@@ -177,6 +180,592 @@
     "player_adrenaline": null,
     "scene_epoch": 0
   },
-  "route_preflight_log": "training-data/telos-route-20261127T195913.937279Z-preflight.jsonl",
-  "automatic_route_verified": false
+  "static_port_evidence": {
+    "schema_version": 1,
+    "reference_sha256": "fd8afd32f9829b1fb0a953b238c504e75526b7af5e2920120aa027777a358d45",
+    "updated_sha256": "b0094eed5448b5bb805d9a9a6a13d4e685c341231071c2f5da07ee83118c80f9",
+    "data_identity_checks": [
+      {
+        "name": "PRIMARY_MENU_VTABLE_RVA",
+        "previous_rva": "0x15364c8",
+        "current_rva": "0x15364e0",
+        "references": [
+          {
+            "previous_instruction": "0x38ef80",
+            "current_instruction": "0x38f030",
+            "compared_bytes": 58
+          },
+          {
+            "previous_instruction": "0x38fd6a",
+            "current_instruction": "0x38fe1a",
+            "compared_bytes": 63
+          }
+        ]
+      },
+      {
+        "name": "MINIMAP_COMPONENT_VTABLE_RVA",
+        "previous_rva": "0x1531208",
+        "current_rva": "0x1531218",
+        "references": [
+          {
+            "previous_instruction": "0x3203df",
+            "current_instruction": "0x32048f",
+            "compared_bytes": 62
+          },
+          {
+            "previous_instruction": "0x331508",
+            "current_instruction": "0x3315b8",
+            "compared_bytes": 64
+          }
+        ]
+      },
+      {
+        "name": "MINIMAP_SPRITE_VTABLE_RVA",
+        "previous_rva": "0x15de040",
+        "current_rva": "0x15de0e0",
+        "references": [
+          {
+            "previous_instruction": "0xcad192",
+            "current_instruction": "0xcadb72",
+            "compared_bytes": 59
+          },
+          {
+            "previous_instruction": "0xcad688",
+            "current_instruction": "0xcae068",
+            "compared_bytes": 63
+          }
+        ]
+      },
+      {
+        "name": "UI_MANAGER_VTABLE_RVA",
+        "previous_rva": "0x15382c8",
+        "current_rva": "0x15382e8",
+        "references": [
+          {
+            "previous_instruction": "0x3c5522",
+            "current_instruction": "0x3c55d2",
+            "compared_bytes": 64
+          },
+          {
+            "previous_instruction": "0x3c6234",
+            "current_instruction": "0x3c62e4",
+            "compared_bytes": 63
+          }
+        ]
+      },
+      {
+        "name": "UI_LOOKUP_VTABLE_RVA",
+        "previous_rva": "0x15382e8",
+        "current_rva": "0x1538308",
+        "references": [
+          {
+            "previous_instruction": "0x3c552c",
+            "current_instruction": "0x3c55dc",
+            "compared_bytes": 63
+          },
+          {
+            "previous_instruction": "0x3c6241",
+            "current_instruction": "0x3c62f1",
+            "compared_bytes": 62
+          }
+        ]
+      },
+      {
+        "name": "UI_TEXT_VTABLE_RVA",
+        "previous_rva": "0x1530678",
+        "current_rva": "0x1530560",
+        "references": [
+          {
+            "previous_instruction": "0x31f9f0",
+            "current_instruction": "0x31faa0",
+            "compared_bytes": 61
+          },
+          {
+            "previous_instruction": "0x331e90",
+            "current_instruction": "0x331f40",
+            "compared_bytes": 62
+          }
+        ]
+      },
+      {
+        "name": "LABEL_GRAPHIC_VTABLE_RVA",
+        "previous_rva": "0x1530520",
+        "current_rva": "0x1530670",
+        "references": [
+          {
+            "previous_instruction": "0x33206b",
+            "current_instruction": "0x33211b",
+            "compared_bytes": 62
+          },
+          {
+            "previous_instruction": "0x3e29d7",
+            "current_instruction": "0x3e2a87",
+            "compared_bytes": 64
+          }
+        ]
+      },
+      {
+        "name": "client_vtable_rva",
+        "previous_rva": "0x15367c0",
+        "current_rva": "0x15367d8",
+        "references": [
+          {
+            "previous_instruction": "0x36f7d8",
+            "current_instruction": "0x36f888",
+            "compared_bytes": 63
+          }
+        ]
+      },
+      {
+        "name": "player_actor_vtable_rva",
+        "previous_rva": "0x15367e0",
+        "current_rva": "0x1536820",
+        "references": [
+          {
+            "previous_instruction": "0x36c28f",
+            "current_instruction": "0x36c33f",
+            "compared_bytes": 59
+          },
+          {
+            "previous_instruction": "0x40cce0",
+            "current_instruction": "0x40cd90",
+            "compared_bytes": 54
+          }
+        ]
+      },
+      {
+        "name": "npc_manager_vtable_rva",
+        "previous_rva": "0x153ae88",
+        "current_rva": "0x153aeb8",
+        "references": [
+          {
+            "previous_instruction": "0x26d34",
+            "current_instruction": "0x26d74",
+            "compared_bytes": 58
+          },
+          {
+            "previous_instruction": "0x3f3f4a",
+            "current_instruction": "0x3f3ffa",
+            "compared_bytes": 58
+          }
+        ]
+      },
+      {
+        "name": "npc_entity_vtable_rva",
+        "previous_rva": "0x15dc938",
+        "current_rva": "0x15dc9c8",
+        "references": [
+          {
+            "previous_instruction": "0xc50c7e",
+            "current_instruction": "0xc5164e",
+            "compared_bytes": 64
+          }
+        ]
+      },
+      {
+        "name": "npc_animation_vtable_rva",
+        "previous_rva": "0x15dc740",
+        "current_rva": "0x15dc7d0",
+        "references": [
+          {
+            "previous_instruction": "0xc3c422",
+            "current_instruction": "0xc3cdf2",
+            "compared_bytes": 63
+          }
+        ]
+      },
+      {
+        "name": "PRIMARY_WALK_ACTION_RVA",
+        "previous_rva": "0x1721920",
+        "current_rva": "0x1721920",
+        "references": [
+          {
+            "previous_instruction": "0x321136",
+            "current_instruction": "0x3211e6",
+            "compared_bytes": 63
+          },
+          {
+            "previous_instruction": "0x391bbf",
+            "current_instruction": "0x391c6f",
+            "compared_bytes": 55
+          },
+          {
+            "previous_instruction": "0x395430",
+            "current_instruction": "0x3954e0",
+            "compared_bytes": 62
+          },
+          {
+            "previous_instruction": "0x396952",
+            "current_instruction": "0x396a02",
+            "compared_bytes": 62
+          }
+        ]
+      }
+    ],
+    "module_guards": 28,
+    "callback_prefix_bytes": 96,
+    "ui_lookup_change": "Rejects negative IDs before the unchanged vector member loads",
+    "mappings": [
+      {
+        "previous": "0x356b0",
+        "current": "0x35760"
+      },
+      {
+        "previous": "0x5a34e",
+        "current": "0x5a3fe"
+      },
+      {
+        "previous": "0x320c00",
+        "current": "0x320cb0"
+      },
+      {
+        "previous": "0x320c04",
+        "current": "0x320cb4"
+      },
+      {
+        "previous": "0x320c17",
+        "current": "0x320cc7"
+      },
+      {
+        "previous": "0x320c1e",
+        "current": "0x320cce"
+      },
+      {
+        "previous": "0x320c2f",
+        "current": "0x320cdf"
+      },
+      {
+        "previous": "0x320c50",
+        "current": "0x320d00"
+      },
+      {
+        "previous": "0x320c9d",
+        "current": "0x320d4d"
+      },
+      {
+        "previous": "0x320cb2",
+        "current": "0x320d62"
+      },
+      {
+        "previous": "0x320d9e",
+        "current": "0x320e4e"
+      },
+      {
+        "previous": "0x320f75",
+        "current": "0x321025"
+      },
+      {
+        "previous": "0x36960d",
+        "current": "0x3696bd"
+      },
+      {
+        "previous": "0x39024b",
+        "current": "0x3902fb"
+      },
+      {
+        "previous": "0x39032b",
+        "current": "0x3903db"
+      },
+      {
+        "previous": "0x391305",
+        "current": "0x3913b5"
+      },
+      {
+        "previous": "0x391d3f",
+        "current": "0x391def"
+      },
+      {
+        "previous": "0x391d52",
+        "current": "0x391e02"
+      },
+      {
+        "previous": "0x392689",
+        "current": "0x392739"
+      },
+      {
+        "previous": "0x3c7f90",
+        "current": "0x3c8040"
+      },
+      {
+        "previous": "0x3ca949",
+        "current": "0x3ca9f9"
+      },
+      {
+        "previous": "0x3ca9a7",
+        "current": "0x3caa57"
+      },
+      {
+        "previous": "0x3fff66",
+        "current": "0x400016"
+      },
+      {
+        "previous": "0x3fff90",
+        "current": "0x400040"
+      },
+      {
+        "previous": "0x44b690",
+        "current": "0x44b740"
+      },
+      {
+        "previous": "0x466d60",
+        "current": "0x466e10"
+      },
+      {
+        "previous": "0x6ee1f0",
+        "current": "0x6ee590"
+      },
+      {
+        "previous": "0x71b590",
+        "current": "0x71b930"
+      },
+      {
+        "previous": "0x72401e",
+        "current": "0x7243be"
+      },
+      {
+        "previous": "0xc08610",
+        "current": "0xc08fe0"
+      },
+      {
+        "previous": "0xc08db0",
+        "current": "0xc09780"
+      },
+      {
+        "previous": "0xc219da",
+        "current": "0xc223aa"
+      },
+      {
+        "previous": "0xc36ea0",
+        "current": "0xc37870"
+      },
+      {
+        "previous": "0xc42f80",
+        "current": "0xc43950"
+      },
+      {
+        "previous": "0xc50b70",
+        "current": "0xc51540"
+      },
+      {
+        "previous": "0xccf1e0",
+        "current": "0xccfbc0"
+      },
+      {
+        "previous": "0xcd0870",
+        "current": "0xcd1250"
+      },
+      {
+        "previous": "0xcdc40f",
+        "current": "0xcdcdef"
+      },
+      {
+        "previous": "0x4819d0",
+        "current": "0x481a80"
+      },
+      {
+        "previous": "0x481ac0",
+        "current": "0x481b70"
+      },
+      {
+        "previous": "0xc71060",
+        "current": "0xc71a40"
+      },
+      {
+        "previous": "0x15364c8",
+        "current": "0x15364e0"
+      },
+      {
+        "previous": "0x1531208",
+        "current": "0x1531218"
+      },
+      {
+        "previous": "0x15de040",
+        "current": "0x15de0e0"
+      },
+      {
+        "previous": "0x15382c8",
+        "current": "0x15382e8"
+      },
+      {
+        "previous": "0x15382e8",
+        "current": "0x1538308"
+      },
+      {
+        "previous": "0x1530678",
+        "current": "0x1530560"
+      },
+      {
+        "previous": "0x1530520",
+        "current": "0x1530670"
+      },
+      {
+        "previous": "0x15367c0",
+        "current": "0x15367d8"
+      },
+      {
+        "previous": "0x15367e0",
+        "current": "0x1536820"
+      },
+      {
+        "previous": "0x153ae88",
+        "current": "0x153aeb8"
+      },
+      {
+        "previous": "0x15dc938",
+        "current": "0x15dc9c8"
+      },
+      {
+        "previous": "0x15dc740",
+        "current": "0x15dc7d0"
+      },
+      {
+        "previous": "0x1721920",
+        "current": "0x1721920"
+      },
+      {
+        "previous": "0x17345a8",
+        "current": "0x17345a8"
+      }
+    ],
+    "live_validated": false
+  },
+  "read_only_live_check": {
+    "schema_version": 1,
+    "mode": "read_only_acquisition_port_check",
+    "profile": "951-4",
+    "executable_sha256": "b0094eed5448b5bb805d9a9a6a13d4e685c341231071c2f5da07ee83118c80f9",
+    "samples": 151,
+    "span_ns": 4680988300,
+    "native_duration_median_us": 2839.5,
+    "native_duration_max_us": 3828.0,
+    "first": {
+      "sequence": 2,
+      "status": 1,
+      "monotonic_ns": 92766371281800,
+      "duration_ns": 2692600,
+      "logic_tick": 268471,
+      "health": 8800,
+      "adrenaline": 0,
+      "prayer_packed": 5907240,
+      "npc_count": 7,
+      "spatial_valid_mask": 31,
+      "tile": [
+        3299,
+        10131,
+        0
+      ],
+      "game_tick": null,
+      "ui_labels": []
+    },
+    "last": {
+      "sequence": 152,
+      "status": 1,
+      "monotonic_ns": 92771052270100,
+      "duration_ns": 2990200,
+      "logic_tick": 268705,
+      "health": 8800,
+      "adrenaline": 0,
+      "prayer_packed": 5907240,
+      "npc_count": 7,
+      "spatial_valid_mask": 31,
+      "tile": [
+        3299,
+        10131,
+        0
+      ],
+      "game_tick": 3164,
+      "ui_labels": [
+        {
+          "slot": 1,
+          "name": "BasicAttack",
+          "key": "1"
+        },
+        {
+          "slot": 2,
+          "name": "Soul Sap",
+          "key": "2"
+        },
+        {
+          "slot": 3,
+          "name": "Touch of Death",
+          "key": "3"
+        },
+        {
+          "slot": 5,
+          "name": "Finger of Death",
+          "key": "5"
+        },
+        {
+          "slot": 6,
+          "name": "Bloat",
+          "key": "Q"
+        },
+        {
+          "slot": 7,
+          "name": "Soul Strike",
+          "key": "W"
+        },
+        {
+          "slot": 8,
+          "name": "Volley of Souls",
+          "key": "E"
+        },
+        {
+          "slot": 9,
+          "name": "Spectral Scythe",
+          "key": "R"
+        },
+        {
+          "slot": 10,
+          "name": "Conjure Skeleton Warrior",
+          "key": "T"
+        },
+        {
+          "slot": 11,
+          "name": "Conjure Vengeful Ghost",
+          "key": "D"
+        },
+        {
+          "slot": 12,
+          "name": "Living Death",
+          "key": "F"
+        },
+        {
+          "slot": 13,
+          "name": "Death Skulls",
+          "key": "G"
+        },
+        {
+          "slot": 14,
+          "name": "Conjure Putrid Zombie",
+          "key": "H"
+        }
+      ]
+    },
+    "valid_game_tick_samples": 136,
+    "valid_tile_samples": 151,
+    "input_sent": false,
+    "account_is_intended": false,
+    "combat_validated": false
+  },
+  "automatic_input_validated": false,
+  "remaining_evidence": [
+    "Intended-account route reproduction including the diagonal step",
+    "New-build Telos phase, attack and prayer-window calibration",
+    "New-build special-effect deadline calibration",
+    "Scene-location hazard and cleanse-channel port",
+    "Live restart, logout and world-hop checks"
+  ],
+  "checks": {
+    "ctest_targets_passed": 16,
+    "python_tests_passed": 610,
+    "loaded_guard_tampering_rejected": true,
+    "changed_old_guard_contract_rejected": true,
+    "old_client_vtable_rejected": true,
+    "lobby_invalidation": "synthetic; live check pending",
+    "profile_reproduced_from_pinned_executables": true,
+    "build_warnings": 0,
+    "acquisition_only_cli_refusal_before_input_backend": true,
+    "refused_startup_logged_as_incomplete": true
+  }
 }

@@ -73,7 +73,7 @@ _Static_assert(sizeof(rs3_pointer_walk) == 32, "ABI pointer walk");
 /** Exact additional instruction guards for the original profile's newly followed fields. */
 static int spatial_layout_verified(rs3_context *context)
 {
-    if (context->target.profile != &profile_primary)
+    if (!profile_uses_primary_layout(context->target.profile))
     {
         return 0;
     }
@@ -82,16 +82,11 @@ static int spatial_layout_verified(rs3_context *context)
                                                   0x0f, 0x10, 0x69, 0x1c};
     static const unsigned char projection_instruction[] = {0x0f, 0x59, 0x81, 0x00,
                                                            0x39, 0x01, 0x00};
-    unsigned char bytes[sizeof facing_getter];
-    return memory_read(context, context->target.module_base + POSITION_GETTER_RVA, bytes,
-                       sizeof position_getter) &&
-           memcmp(bytes, position_getter, sizeof position_getter) == 0 &&
-           memory_read(context, context->target.module_base + FACING_GETTER_RVA, bytes,
-                       sizeof facing_getter) &&
-           memcmp(bytes, facing_getter, sizeof facing_getter) == 0 &&
-           memory_read(context, context->target.module_base + PROJECTION_INSTRUCTION_RVA, bytes,
-                       sizeof projection_instruction) &&
-           memcmp(bytes, projection_instruction, sizeof projection_instruction) == 0;
+    return profile_code_matches(context, POSITION_GETTER_RVA, position_getter,
+                                sizeof position_getter) &&
+           profile_code_matches(context, FACING_GETTER_RVA, facing_getter, sizeof facing_getter) &&
+           profile_code_matches(context, PROJECTION_INSTRUCTION_RVA, projection_instruction,
+                                sizeof projection_instruction);
 }
 
 static int compatibility_tiles_verified(rs3_context *context)
@@ -142,7 +137,7 @@ static int player_target_layout_verified(rs3_context *context)
 {
     const client_profile *profile = context->target.profile;
     int compatibility = profile == &profile_compatibility;
-    if (!compatibility && profile != &profile_primary)
+    if (!compatibility && !profile_uses_primary_layout(profile))
     {
         return 0;
     }
@@ -152,6 +147,11 @@ static int player_target_layout_verified(rs3_context *context)
     unsigned char observed[sizeof uid_guard];
     uint32_t kind_rva = compatibility ? COMPAT_TARGET_KIND_RVA : TARGET_KIND_GUARD_RVA;
     uint32_t uid_rva = compatibility ? COMPAT_TARGET_UID_RVA : TARGET_UID_GUARD_RVA;
+    if (!compatibility)
+    {
+        return profile_code_matches(context, kind_rva, kind_guard, sizeof kind_guard) &&
+               profile_code_matches(context, uid_rva, uid_guard, sizeof uid_guard);
+    }
     return memory_read(context, context->target.module_base + kind_rva, observed,
                        sizeof kind_guard) &&
            memcmp(observed, kind_guard, sizeof kind_guard) == 0 &&
@@ -198,20 +198,15 @@ static void decode_player_target(rs3_context *context, const unsigned char *befo
 /** Verify the original client's typed entity-target resolver, independent of pose guards. */
 static int actor_target_layout_verified(rs3_context *context)
 {
-    if (context->target.profile != &profile_primary)
+    if (!profile_uses_primary_layout(context->target.profile))
     {
         return 0;
     }
     static const unsigned char kind_guard[] = {0x80, 0xb9, 0x38, 0x02, 0, 0, 0x7f};
     static const unsigned char uid_guard[] = {0x0f, 0xb6, 0x81, 0x38, 0x02, 0, 0,
                                               0x48, 0x63, 0x91, 0xc4, 0x01, 0, 0};
-    unsigned char observed[sizeof uid_guard];
-    return memory_read(context, context->target.module_base + TARGET_KIND_GUARD_RVA, observed,
-                       sizeof kind_guard) &&
-           memcmp(observed, kind_guard, sizeof kind_guard) == 0 &&
-           memory_read(context, context->target.module_base + TARGET_UID_GUARD_RVA, observed,
-                       sizeof uid_guard) &&
-           memcmp(observed, uid_guard, sizeof uid_guard) == 0;
+    return profile_code_matches(context, TARGET_KIND_GUARD_RVA, kind_guard, sizeof kind_guard) &&
+           profile_code_matches(context, TARGET_UID_GUARD_RVA, uid_guard, sizeof uid_guard);
 }
 
 /** Decode the shared entity reference, which alone does not establish an attack or its style. */
@@ -458,15 +453,14 @@ static void stage_primary_pointer_walk(rs3_context *context, uint64_t world_stat
     static const unsigned char cycle_increment[] = {0xff, 0x81, 0xd0, 0x21, 0, 0};
     const uint32_t required_flags =
         RS3_POINTER_RAW_MENU | RS3_POINTER_RAW_RECORD | RS3_POINTER_RAW_TEXT | RS3_POINTER_RAW_TYPE;
-    unsigned char instruction[sizeof cycle_increment];
     uint64_t module = context->target.module_base, menu, vtable, cycle, cycle_after, menu_after;
     uint64_t vtable_after;
-    if (context->target.profile != &profile_primary ||
-        !memory_read(context, module + PRIMARY_MENU_GUARD_RVA, instruction, sizeof instruction) ||
-        memcmp(instruction, cycle_increment, sizeof cycle_increment) ||
+    if (!profile_uses_primary_layout(context->target.profile) ||
+        !profile_code_matches(context, PRIMARY_MENU_GUARD_RVA, cycle_increment,
+                              sizeof cycle_increment) ||
         !memory_read_pointer(context, world_state + MENU_OWNER_OFFSET, &menu) || !menu ||
         !memory_read_pointer(context, menu, &vtable) ||
-        vtable != module + PRIMARY_MENU_VTABLE_RVA ||
+        vtable != module + profile_resolve_rva(context->target.profile, PRIMARY_MENU_VTABLE_RVA) ||
         !memory_read(context, menu + MENU_CYCLE_OFFSET, &cycle, sizeof cycle))
     {
         return;
@@ -486,7 +480,8 @@ static void stage_primary_pointer_walk(rs3_context *context, uint64_t world_stat
     {
         return;
     }
-    int walk = candidate.raw_type_rva == PRIMARY_WALK_ACTION_RVA;
+    int walk = candidate.raw_type_rva ==
+               profile_resolve_rva(context->target.profile, PRIMARY_WALK_ACTION_RVA);
     if (walk && action != MENU_WALK_ACTION)
     {
         return;
@@ -508,7 +503,7 @@ static void stage_primary_pointer_walk(rs3_context *context, uint64_t world_stat
 static void stage_pointer_walk(rs3_context *context, uint64_t world_state,
                                const rs3_actor_spatial *player, rs3_pointer_walk *out)
 {
-    if (context->target.profile == &profile_primary)
+    if (profile_uses_primary_layout(context->target.profile))
     {
         stage_primary_pointer_walk(context, world_state, player, out);
         return;
@@ -650,7 +645,7 @@ void spatial_commit(rs3_context *context, rs3_snapshot *snapshot)
         info->player.instance_id = snapshot->player_hit_info.instance_id;
     }
     /* Reuse the guarded pose after final frame validation; never perform a second lookup. */
-    if (context->target.profile == &profile_primary)
+    if (profile_uses_primary_layout(context->target.profile))
     {
         snapshot->position = player_pose_available ? info->player.tile : (rs3_position){0};
     }

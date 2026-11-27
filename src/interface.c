@@ -133,12 +133,10 @@ typedef struct ui_attachment_read
 /** Check loaded instructions as well as the executable profile checked at attachment. */
 static int ui_code_matches(rs3_context *context)
 {
-    unsigned char bytes[32];
     for (unsigned index = 0; index < sizeof ui_guards / sizeof *ui_guards; index++)
     {
         const ui_code_guard *guard = &ui_guards[index];
-        if (!memory_read(context, context->target.module_base + guard->rva, bytes, guard->size) ||
-            memcmp(bytes, guard->bytes, guard->size) != 0)
+        if (!profile_code_matches(context, guard->rva, guard->bytes, guard->size))
         {
             return 0;
         }
@@ -200,14 +198,16 @@ static int enrage_heading_matches(rs3_context *context, const unsigned char *cac
     }
     uint64_t object = decode_u64(entry + 16);
     if (!memory_read(context, object, component, sizeof component) ||
-        decode_u64(component) != context->target.module_base + UI_TEXT_VTABLE_RVA ||
+        decode_u64(component) !=
+            context->target.module_base +
+                profile_resolve_rva(context->target.profile, UI_TEXT_VTABLE_RVA) ||
         decode_u32(component + UI_COMPONENT_ID_OFFSET) !=
             (UI_ENRAGE_HEADING_COMPONENT << 16 | UI_ENRAGE_INTERFACE) ||
         !memory_read(context, object + UI_TEXT_OFFSET, text_header, sizeof text_header))
     {
         return -1;
     }
-    unsigned char text[UI_HEADING_MAX_BYTES + 1];
+    char text[UI_HEADING_MAX_BYTES + 1];
     uint64_t length;
     int heap = (text_header[23] & 128) != 0;
     if (heap)
@@ -277,9 +277,11 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
         scene_state != LAYOUT_IN_GAME_STATE ||
         !memory_read_pointer(context, world + UI_MANAGER_OFFSET, &manager) || manager == 0 ||
         !memory_read_pointer(context, manager, &vtable) ||
-        vtable != context->target.module_base + UI_MANAGER_VTABLE_RVA ||
+        vtable != context->target.module_base +
+                      profile_resolve_rva(context->target.profile, UI_MANAGER_VTABLE_RVA) ||
         !memory_read_pointer(context, manager + UI_LOOKUP_VTABLE_OFFSET, &lookup_vtable) ||
-        lookup_vtable != context->target.module_base + UI_LOOKUP_VTABLE_RVA ||
+        lookup_vtable != context->target.module_base +
+                             profile_resolve_rva(context->target.profile, UI_LOOKUP_VTABLE_RVA) ||
         !memory_read(context, manager + UI_ROOT_OFFSET, &root, sizeof root))
     {
         return;
@@ -750,7 +752,7 @@ static int read_action_label_locked(rs3_context *context, uint64_t sequence, uin
     static const uint32_t preset_label[5] = {265, 13, 13, 10, 10};
     const rs3_snapshot *frame = context->latest_frame;
     const rs3_action_bar_slot *bar_slot = &frame->action_bar[(display_bar - 1) * 14 + slot - 1];
-    if (context->target.profile != &profile_primary || !ui_code_matches(context) ||
+    if (!profile_uses_primary_layout(context->target.profile) || !ui_code_matches(context) ||
         context->sample_sequence != sequence || frame->info.sequence != sequence ||
         frame->info.pid != context->target.pid ||
         frame->info.process_creation_time != context->target.process_creation_time ||
@@ -769,7 +771,8 @@ static int read_action_label_locked(rs3_context *context, uint64_t sequence, uin
         state != LAYOUT_IN_GAME_STATE ||
         !memory_read_pointer(context, world + UI_MANAGER_OFFSET, &manager) ||
         !memory_read_pointer(context, manager, &vtable) ||
-        vtable != context->target.module_base + UI_MANAGER_VTABLE_RVA ||
+        vtable != context->target.module_base +
+                      profile_resolve_rva(context->target.profile, UI_MANAGER_VTABLE_RVA) ||
         !memory_read(context, manager + UI_CACHE_HEADER_OFFSET, cache, sizeof cache) ||
         !ui_cache_has_id(context, cache, group) ||
         !memory_read(context, decode_u64(cache) + group * 16ull, pair, sizeof pair) ||
@@ -780,7 +783,9 @@ static int read_action_label_locked(rs3_context *context, uint64_t sequence, uin
     uint64_t begin = decode_u64(vector), end = decode_u64(vector + 8), address;
     char preset[8];
     if (!label_component(context, begin, end, group, preset_label[display_bar - 1],
-                         context->target.module_base + UI_TEXT_VTABLE_RVA, &address, component) ||
+                         context->target.module_base +
+                             profile_resolve_rva(context->target.profile, UI_TEXT_VTABLE_RVA),
+                         &address, component) ||
         !label_text(context, address, component, preset, sizeof preset))
     {
         return 0;
@@ -796,7 +801,9 @@ static int read_action_label_locked(rs3_context *context, uint64_t sequence, uin
     memcpy(preset_before, component, sizeof component);
     uint32_t label_id = first_label[display_bar - 1] + (slot - 1) * 13;
     if (!label_component(context, begin, end, group, label_id,
-                         context->target.module_base + UI_TEXT_VTABLE_RVA, &address, component) ||
+                         context->target.module_base +
+                             profile_resolve_rva(context->target.profile, UI_TEXT_VTABLE_RVA),
+                         &address, component) ||
         !label_text(context, address, component, out->key_label, sizeof out->key_label))
     {
         return 0;
@@ -805,8 +812,9 @@ static int read_action_label_locked(rs3_context *context, uint64_t sequence, uin
     unsigned char text_before[LABEL_COMPONENT_BYTES];
     memcpy(text_before, component, sizeof component);
     if (!label_component(context, begin, end, group, label_id - 7,
-                         context->target.module_base + LABEL_GRAPHIC_VTABLE_RVA, &address,
-                         component))
+                         context->target.module_base +
+                             profile_resolve_rva(context->target.profile, LABEL_GRAPHIC_VTABLE_RVA),
+                         &address, component))
     {
         return 0;
     }
@@ -933,22 +941,23 @@ static int minimap_code_matches(rs3_context *context)
         {0x320cb2, 7, {0x41, 0x8b, 0x83, 0x84, 0, 0, 0}},
         {0x320d9e, 5, {0xf3, 0x0f, 0x10, 0x48, 0x3c}},
         {0x320f75, 8, {0xf3, 0x0f, 0x10, 0xa9, 0x48, 0x05, 0, 0}}};
-    unsigned char bytes[32];
     uint64_t handler;
-    if (context->target.profile != &profile_primary || !ui_code_matches(context) ||
-        !memory_read_pointer(context,
-                             context->target.module_base + MINIMAP_COMPONENT_VTABLE_RVA +
-                                 MINIMAP_HANDLER_SLOT_OFFSET,
-                             &handler) ||
-        handler != context->target.module_base + MINIMAP_HANDLER_RVA)
+    if (!profile_uses_primary_layout(context->target.profile) || !ui_code_matches(context) ||
+        !memory_read_pointer(
+            context,
+            context->target.module_base +
+                profile_resolve_rva(context->target.profile, MINIMAP_COMPONENT_VTABLE_RVA) +
+                MINIMAP_HANDLER_SLOT_OFFSET,
+            &handler) ||
+        handler != context->target.module_base +
+                       profile_resolve_rva(context->target.profile, MINIMAP_HANDLER_RVA))
     {
         return 0;
     }
     for (unsigned index = 0; index < sizeof guards / sizeof *guards; index++)
     {
         const ui_code_guard *guard = &guards[index];
-        if (!memory_read(context, context->target.module_base + guard->rva, bytes, guard->size) ||
-            memcmp(bytes, guard->bytes, guard->size) != 0)
+        if (!profile_code_matches(context, guard->rva, guard->bytes, guard->size))
         {
             return 0;
         }
@@ -972,7 +981,8 @@ void interface_minimap_stage(rs3_context *context, uint64_t world_state, rs3_min
         state != LAYOUT_IN_GAME_STATE ||
         !memory_read_pointer(context, world_state + UI_MANAGER_OFFSET, &manager) ||
         !memory_read_pointer(context, manager, &vtable) ||
-        vtable != context->target.module_base + UI_MANAGER_VTABLE_RVA ||
+        vtable != context->target.module_base +
+                      profile_resolve_rva(context->target.profile, UI_MANAGER_VTABLE_RVA) ||
         !memory_read_pointer(context, world_state + MINIMAP_MANAGER_OFFSET, &minimap) ||
         !memory_read(context, manager + UI_CACHE_HEADER_OFFSET, cache, sizeof cache))
     {
@@ -1002,7 +1012,9 @@ void interface_minimap_stage(rs3_context *context, uint64_t world_state, rs3_min
     uint64_t component = decode_u64(entry + UI_COMPONENT_POINTER_OFFSET);
     unsigned char data[MINIMAP_COMPONENT_BYTES], after[MINIMAP_COMPONENT_BYTES];
     if (!memory_read(context, component, data, sizeof data) ||
-        decode_u64(data) != context->target.module_base + MINIMAP_COMPONENT_VTABLE_RVA ||
+        decode_u64(data) !=
+            context->target.module_base +
+                profile_resolve_rva(context->target.profile, MINIMAP_COMPONENT_VTABLE_RVA) ||
         decode_u32(data + UI_COMPONENT_ID_OFFSET) !=
             (MINIMAP_COMPONENT << 16 | MINIMAP_INTERFACE) ||
         decode_u64(data + MINIMAP_OWNER_OFFSET) != world_state)
@@ -1013,7 +1025,9 @@ void interface_minimap_stage(rs3_context *context, uint64_t world_state, rs3_min
     rs3_minimap_candidate staged = {0};
     uint64_t sprite_vtable;
     if (!memory_read_pointer(context, sprite, &sprite_vtable) ||
-        sprite_vtable != context->target.module_base + MINIMAP_SPRITE_VTABLE_RVA ||
+        sprite_vtable !=
+            context->target.module_base +
+                profile_resolve_rva(context->target.profile, MINIMAP_SPRITE_VTABLE_RVA) ||
         !memory_read(context, sprite + MINIMAP_SPRITE_SCALE_OFFSET, &staged.raw_sprite_scale,
                      sizeof staged.raw_sprite_scale) ||
         !memory_read(context, sprite + MINIMAP_SPRITE_SHAPE_OFFSET, &staged.raw_shape,
@@ -1104,12 +1118,10 @@ static int pointer_code_matches(rs3_context *context)
         {0x391d52, 7, {0xc6, 0x81, 0xb0, 0x17, 0x00, 0x00, 0x01}},
         {0x392689, 7, {0x44, 0x88, 0xb3, 0xb0, 0x17, 0x00, 0x00}},
     };
-    unsigned char bytes[32];
     for (unsigned index = 0; index < sizeof guards / sizeof *guards; index++)
     {
         const ui_code_guard *guard = &guards[index];
-        if (!memory_read(context, context->target.module_base + guard->rva, bytes, guard->size) ||
-            memcmp(bytes, guard->bytes, guard->size))
+        if (!profile_code_matches(context, guard->rva, guard->bytes, guard->size))
         {
             return 0;
         }
@@ -1169,7 +1181,7 @@ void interface_pointer_stage(rs3_context *context, uint64_t world_state, rs3_poi
 {
     interface_pointer_clear(out);
     out->reason = RS3_UI_UNSUPPORTED_PROFILE;
-    if (context->target.profile != &profile_primary || !pointer_code_matches(context))
+    if (!profile_uses_primary_layout(context->target.profile) || !pointer_code_matches(context))
     {
         return;
     }
@@ -1466,7 +1478,7 @@ void interface_stage(rs3_context *context, rs3_snapshot *snapshot, uint64_t play
             (rs3_interface_observation){index + 1, RS3_UI_UNMAPPED, -1, -1};
     }
     info->reason = RS3_UI_UNSUPPORTED_PROFILE;
-    int primary_profile = context->target.profile == &profile_primary;
+    int primary_profile = profile_uses_primary_layout(context->target.profile);
     if (!primary_profile && context->target.profile != &profile_compatibility)
     {
         return;

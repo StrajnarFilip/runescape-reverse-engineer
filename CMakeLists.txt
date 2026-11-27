@@ -17,6 +17,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 # ---------------------------------------------------------------------------
 set(RS3_PRIMARY_PROFILE "${CMAKE_CURRENT_SOURCE_DIR}/profiles/profile_951_3.json")
 set(RS3_COMPATIBILITY_PROFILE "${CMAKE_CURRENT_SOURCE_DIR}/profiles/profile_6ada3f59.json")
+set(RS3_UPDATED_PROFILE "${CMAKE_CURRENT_SOURCE_DIR}/profiles/profile_951_4.json")
 set(RS3_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 set(RS3_PROFILE_OUTPUTS
     "${RS3_GENERATED_DIR}/profile_generated.h"
@@ -25,8 +26,8 @@ set(RS3_PROFILE_OUTPUTS
 add_custom_command(
     OUTPUT ${RS3_PROFILE_OUTPUTS}
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/generate_profile.py"
-            "${RS3_PRIMARY_PROFILE}" "${RS3_COMPATIBILITY_PROFILE}" "${RS3_GENERATED_DIR}"
-    DEPENDS tools/generate_profile.py "${RS3_PRIMARY_PROFILE}" "${RS3_COMPATIBILITY_PROFILE}"
+            "${RS3_PRIMARY_PROFILE}" "${RS3_COMPATIBILITY_PROFILE}" "${RS3_UPDATED_PROFILE}" "${RS3_GENERATED_DIR}"
+    DEPENDS tools/generate_profile.py "${RS3_PRIMARY_PROFILE}" "${RS3_COMPATIBILITY_PROFILE}" "${RS3_UPDATED_PROFILE}"
     COMMENT "Generating client profile sources"
     VERBATIM
 )
@@ -38,7 +39,7 @@ function(rs3_configure_c_target target)
         C_STANDARD_REQUIRED ON
         C_EXTENSIONS OFF
     )
-    target_compile_definitions(${target} PRIVATE WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
+    target_compile_definitions(${target} PRIVATE WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0a00)
     if(MSVC)
         target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
         target_compile_options(${target} PRIVATE /W4)
@@ -75,6 +76,7 @@ add_library(rs3_objects OBJECT
     src/prayer.c
     src/prayer_cycle.c
     src/process.c
+    src/profile.c
     src/snapshot.c
     src/spatial.c
     src/variables.c

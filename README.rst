@@ -12,6 +12,11 @@ Current capabilities
 * Version-pinned Windows x64 **951-3** builds, including **6ada3f59-1a86000**
   in Compatibility Mode. The reader checks the executable SHA-256 and loaded-code
   signatures before using offsets.
+* **951-4 acquisition support**, independently mapped after the client update.
+  Read-only live checks observed player fields, tiles, native action labels and
+  received ticks. Combat timing, Telos semantics and scene hazards are not
+  validated for this build; the practice runner refuses combat input on it.
+  See `Client profiles <docs/client-profiles.rst>`_.
 * Live player tiles alongside combat telemetry on **6ada3f59-1a86000**.
 * Player current/max HP, prayer (maximum derived from base level), adrenaline,
   and global cooldown using the client's 20 ms logic clock.
@@ -28,7 +33,7 @@ Current capabilities
 * Opt-in C commands for minimap movement, action-bar abilities and visible entity
   options such as Talk-to and Bank. See `Foreground input <docs/native-api.rst#foreground-input>`_.
 * Direct overhead-prayer flags, raw NPC animation sequences and a native NPC
-  action event queue on both supported executables, plus a C prayer timing
+  action event queue on the earlier supported executables, plus a C prayer timing
   planner with Soul Split support. The original executable also provides a
   guarded local-player hitmark snapshot and event queue. See
   `Prayer timing <docs/prayer-flick.rst>`_ for the observer and initial Telos

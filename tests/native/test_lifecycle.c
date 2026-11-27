@@ -68,11 +68,26 @@ static void worker_and_synchronous_sampling_are_exclusive(void)
 /** Maps the loaded code signatures of a profile so they verify. */
 static void add_signatures(fixture *test_fixture, const client_profile *profile)
 {
+    uint32_t first_rva = UINT32_MAX;
+    uint32_t last_rva = 0;
+    for (size_t index = 0; index < profile->signature_count; index++)
+    {
+        const profile_signature *signature = &profile->signatures[index];
+        if (signature->rva < first_rva)
+        {
+            first_rva = signature->rva;
+        }
+        if (signature->rva + signature->length > last_rva)
+        {
+            last_rva = signature->rva + signature->length;
+        }
+    }
+    assert(first_rva < last_rva);
+    fixture_add_block(test_fixture, FIXTURE_MODULE_BASE + first_rva, last_rva - first_rva);
     for (size_t index = 0; index < profile->signature_count; index++)
     {
         const profile_signature *signature = &profile->signatures[index];
         uint64_t address = FIXTURE_MODULE_BASE + signature->rva;
-        fixture_add_block(test_fixture, address, signature->length);
         memcpy(fixture_bytes(test_fixture, address, signature->length), signature->bytes,
                signature->length);
     }
@@ -175,11 +190,59 @@ static void compatibility_profile_reports_the_player_tile(void)
     fixture_destroy(test_fixture);
 }
 
+static void updated_profile_rejects_changed_guards_and_original_vtables(void)
+{
+    fixture *test_fixture = fixture_create_for_profile(&profile_updated);
+    rs3_context *context = test_fixture->context;
+    add_signatures(test_fixture, &profile_updated);
+    assert(process_select_profile(context, PROFILE_UPDATED_SHA256));
+    assert(context->target.profile == &profile_updated);
+    assert(fixture_decode(test_fixture));
+    assert(test_fixture->snapshot->player.raw_variables[RS3_HEALTH] == 8700);
+    assert(test_fixture->snapshot->npcs[0].health_current == 326);
+    assert(profile_resolve_rva(&profile_updated, 0xdeadbeefu) == 0);
+    for (size_t index = 0; index < profile_updated.code_override_count; index++)
+    {
+        const profile_code_override *guard = &profile_updated.code_overrides[index];
+        assert(profile_code_matches(context, guard->previous.rva, guard->previous.bytes,
+                                    guard->previous.length));
+        unsigned char incorrect[64];
+        memcpy(incorrect, guard->previous.bytes, guard->previous.length);
+        incorrect[0] ^= 1;
+        assert(
+            !profile_code_matches(context, guard->previous.rva, incorrect, guard->previous.length));
+        unsigned char *loaded =
+            fixture_bytes(test_fixture, FIXTURE_MODULE_BASE + guard->current.rva, 1);
+        *loaded ^= 1;
+        assert(!profile_code_matches(context, guard->previous.rva, guard->previous.bytes,
+                                     guard->previous.length));
+        assert(!process_select_profile(context, PROFILE_UPDATED_SHA256));
+        *loaded ^= 1;
+        assert(process_select_profile(context, PROFILE_UPDATED_SHA256));
+    }
+    fixture_put_u64(test_fixture, FIXTURE_CLIENT,
+                    FIXTURE_MODULE_BASE + profile_primary.client_vtable_rva);
+    assert(!fixture_decode(test_fixture));
+    assert(context->failure_reason == RS3_UNSUPPORTED_CLIENT);
+    fixture_put_u64(test_fixture, FIXTURE_CLIENT,
+                    FIXTURE_MODULE_BASE + profile_updated.client_vtable_rva);
+    /* A lobby may retain old variables; none are published as a live frame. */
+    attach_to_current_process(test_fixture, PROCESS_QUERY_INFORMATION | PROCESS_VM_READ);
+    fixture_put_u32(test_fixture, FIXTURE_WORLD + LAYOUT_GAME_STATE_OFFSET, 20);
+    assert(rs3_sample(context, test_fixture->snapshot) == RS3_OK);
+    assert(test_fixture->snapshot->info.status == RS3_UNAVAILABLE);
+    assert(test_fixture->snapshot->player.valid_variables == 0);
+    assert(test_fixture->snapshot->info.npc_count == 0);
+    assert(!test_fixture->snapshot->position.valid);
+    fixture_destroy(test_fixture);
+}
+
 int main(void)
 {
     RUN_TEST(failed_sample_clears_every_field);
     RUN_TEST(worker_and_synchronous_sampling_are_exclusive);
     RUN_TEST(compatibility_profile_reports_the_player_tile);
+    RUN_TEST(updated_profile_rejects_changed_guards_and_original_vtables);
     puts("PASS: lifecycle tests");
     return 0;
 }

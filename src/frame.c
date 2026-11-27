@@ -38,9 +38,6 @@ static int decode_player(rs3_context *context, rs3_snapshot *snapshot, frame_con
     }
     if (!domain_capture(context, DOMAIN_PLAYER, &contexts->player_address) ||
         !domain_capture(context, DOMAIN_CLIENT, &contexts->client_address) ||
-        !player_decode_statistics(context, contexts->client_address, player) ||
-        !player_read_variables(context, contexts->player_address, contexts->client_address,
-                               player) ||
         !memory_read_pointer(context, contexts->client_address + LAYOUT_STATE_POINTER_OFFSET,
                              &contexts->world_state))
     {
@@ -50,7 +47,20 @@ static int decode_player(rs3_context *context, rs3_snapshot *snapshot, frame_con
     {
         return context_fail(context, RS3_READ_FAILED, "Client clock unavailable");
     }
-    if (!memory_read(context, contexts->world_state + LAYOUT_LOGIC_CLOCK_OFFSET,
+    if (context->target.profile == &profile_updated)
+    {
+        int32_t scene_state = 0;
+        if (!memory_read(context, contexts->world_state + LAYOUT_GAME_STATE_OFFSET, &scene_state,
+                         sizeof scene_state) ||
+            scene_state != (int32_t)LAYOUT_IN_GAME_STATE)
+        {
+            return context_fail(context, RS3_NOT_SET, "Player is outside the active game scene");
+        }
+    }
+    if (!player_decode_statistics(context, contexts->client_address, player) ||
+        !player_read_variables(context, contexts->player_address, contexts->client_address,
+                               player) ||
+        !memory_read(context, contexts->world_state + LAYOUT_LOGIC_CLOCK_OFFSET,
                      &snapshot->info.logic_tick, sizeof snapshot->info.logic_tick) ||
         !player_check_plausibility(context, player))
     {
@@ -78,6 +88,16 @@ static int contexts_unchanged(rs3_context *context, const frame_contexts *contex
                                         address_after != contexts->scene_client))
     {
         return 0;
+    }
+    if (context->target.profile == &profile_updated)
+    {
+        int32_t scene_state = 0;
+        if (!memory_read(context, contexts->world_state + LAYOUT_GAME_STATE_OFFSET, &scene_state,
+                         sizeof scene_state) ||
+            scene_state != (int32_t)LAYOUT_IN_GAME_STATE)
+        {
+            return 0;
+        }
     }
     return 1;
 }

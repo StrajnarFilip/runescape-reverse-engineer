@@ -2,7 +2,7 @@
  * Version-pinned client profiles.
  *
  * tools/generate_profile.py produces the layout macros (profile_generated.h)
- * and the two profile tables (profile_generated.c) from profiles/*.json. The
+ * and the profile tables (profile_generated.c) from profile JSON files. The
  * reader only follows offsets after the executable hash and every code
  * signature of a profile match.
  */
@@ -23,6 +23,20 @@ typedef struct profile_signature
     unsigned char bytes[64];
 } profile_signature;
 
+/** A reviewed replacement for one original-profile instruction guard. */
+typedef struct profile_code_override
+{
+    profile_signature previous;
+    profile_signature current;
+} profile_code_override;
+
+/** Relocated static data address, resolved from matching native references. */
+typedef struct profile_rva_mapping
+{
+    uint32_t previous;
+    uint32_t current;
+} profile_rva_mapping;
+
 /** Executable-specific addresses of one supported client build. */
 typedef struct client_profile
 {
@@ -41,13 +55,29 @@ typedef struct client_profile
     uint32_t npc_action_stamp_offset;  /**< Actor action application stamp; 0 when absent. */
     uint32_t player_actor_vtable_rva;  /**< Local player actor; 0 when unverified. */
     int has_position;                  /**< Nonzero when the player tile layout is verified. */
+    const profile_code_override *code_overrides;
+    size_t code_override_count;
+    const profile_rva_mapping *rva_relocations;
+    size_t rva_relocation_count;
 } client_profile;
 
 /** Original 951-3 executable. */
 extern const client_profile profile_primary;
 /** Compatibility Mode executable with the same combat layout and a player tile. */
 extern const client_profile profile_compatibility;
+/** 951-4 acquisition profile; original-profile combat calibration is not inherited. */
+extern const client_profile profile_updated;
 /** Variable IDs in enum rs3_variable order. */
 extern const uint32_t profile_variable_ids[RS3_VARIABLE_COUNT];
+
+/** Whether original-family acquisition layouts have been independently mapped for this profile. */
+int profile_uses_primary_layout(const client_profile *profile);
+
+/** Resolve an original-family static RVA, returning zero for an unmapped update address. */
+uint32_t profile_resolve_rva(const client_profile *profile, uint32_t original_rva);
+
+/** Match the exact profile-specific loaded guard, including changed relative instruction bytes. */
+int profile_code_matches(rs3_context *context, uint32_t original_rva,
+                         const unsigned char *original_bytes, size_t length);
 
 #endif /* RS3_PROFILE_H */

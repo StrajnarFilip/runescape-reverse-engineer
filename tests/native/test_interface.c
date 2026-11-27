@@ -834,7 +834,7 @@ static fixture *action_label_fixture(void)
     fixture_put_u64(test_fixture, LABEL_TEST_NODES + 0x400 + 0x98, LABEL_TEST_NAME);
     fixture_put_u32(test_fixture, LABEL_TEST_NODES + 0x400 + 0x1b8, UINT32_MAX);
     fixture_put_u32(test_fixture, LABEL_TEST_NODES + 0x400 + 0x188, 14264);
-    strcpy(fixture_bytes(test_fixture, LABEL_TEST_NAME, 128), "<col=00ff00>Berserk</col>");
+    strcpy((char *)fixture_bytes(test_fixture, LABEL_TEST_NAME, 128), "<col=00ff00>Berserk</col>");
     assert(fixture_decode(test_fixture));
     test_fixture->snapshot->info.pid = FIXTURE_PID;
     test_fixture->snapshot->info.process_creation_time = FIXTURE_PROCESS_CREATION_TIME;

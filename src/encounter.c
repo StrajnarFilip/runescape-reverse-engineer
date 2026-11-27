@@ -86,12 +86,20 @@ static void stage_game_tick(rs3_context *context, rs3_snapshot *snapshot, uint64
     const client_profile *profile = context->target.profile;
     int compatibility = profile == &profile_compatibility;
     uint32_t handler_rva = compatibility ? COMPAT_TICK_HANDLER_RVA : TICK_HANDLER_GUARD_RVA;
-    uint32_t owner_rva = compatibility ? COMPAT_TICK_OWNER_RVA : TICK_OWNER_GLOBAL_RVA;
-    if ((!compatibility && profile != &profile_primary) ||
-        snapshot->combat.scene_state != (int32_t)LAYOUT_IN_GAME_STATE || !world_state ||
-        !memory_read(context, context->target.module_base + handler_rva, observed_guard,
-                     sizeof observed_guard) ||
-        memcmp(observed_guard, compatibility ? compat_guard : handler_guard, sizeof observed_guard))
+    uint32_t owner_rva =
+        compatibility ? COMPAT_TICK_OWNER_RVA : profile_resolve_rva(profile, TICK_OWNER_GLOBAL_RVA);
+    if ((!compatibility && !profile_uses_primary_layout(profile)) || !owner_rva ||
+        snapshot->combat.scene_state != (int32_t)LAYOUT_IN_GAME_STATE || !world_state)
+    {
+        return;
+    }
+    int guard_matches =
+        compatibility
+            ? memory_read(context, context->target.module_base + handler_rva, observed_guard,
+                          sizeof observed_guard) &&
+                  memcmp(observed_guard, compat_guard, sizeof observed_guard) == 0
+            : profile_code_matches(context, handler_rva, handler_guard, sizeof handler_guard);
+    if (!guard_matches)
     {
         return;
     }

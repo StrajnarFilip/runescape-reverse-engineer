@@ -9,6 +9,7 @@
 /work/ghidra_scripts/*
 !/work/ghidra_scripts/ExportFunctions.java
 !/work/ghidra_scripts/FindStringRefs.java
+!/work/ghidra_scripts/ExportOriginalFile.java
 
 # Runtime output and Python bytecode
 **/logs/

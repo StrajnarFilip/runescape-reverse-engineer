@@ -100,7 +100,7 @@ void effects_stage(rs3_context *context, rs3_snapshot *snapshot, uint64_t player
     /* Effect candidates are server-defined variables, read identically on Compatibility Mode.
      * There the Anticipation, Resonance and Freedom expiries changed with their casts
      * (2026-11-14); every effect stays unvalidated. */
-    int supported = context->target.profile == &profile_primary ||
+    int supported = profile_uses_primary_layout(context->target.profile) ||
                     context->target.profile == &profile_compatibility;
     if (!supported)
     {
@@ -173,7 +173,8 @@ void effects_stage(rs3_context *context, rs3_snapshot *snapshot, uint64_t player
         rs3_effect *effect = &snapshot->effects[expiry_validated[index] - 1];
         int special_effect = effect->effect_id == RS3_EFFECT_IGNEOUS_SHOWDOWN_COOLDOWN ||
                              effect->effect_id == RS3_EFFECT_DRAGON_SCIMITAR;
-        if (special_effect && context->target.profile != &profile_primary)
+        if (context->target.profile == &profile_updated ||
+            (special_effect && context->target.profile != &profile_primary))
         {
             continue;
         }

@@ -39,6 +39,64 @@ SECOND_NS = 1_000_000_000
 
 
 class InputBackendSelectionTests(unittest.TestCase):
+    def test_updated_acquisition_profile_never_constructs_live_controls(self):
+        run = controller["run"]
+        initial = SimpleNamespace(
+            status=Status.AVAILABLE,
+            executable_sha256=controller["ACQUISITION_ONLY_CLIENT_SHA256"].encode("ascii"),
+        )
+        controls = Mock()
+        backend = Mock()
+        console = SimpleNamespace(GameWindow=Mock(), frame_target=Mock(), move_pointer=Mock())
+        with patch.dict(sys.modules, {"game_console": console}):
+            with patch.dict(
+                run.__globals__,
+                {
+                    "boss_sample": Mock(return_value=(initial, None, None, None, None)),
+                    "ManualPrayerKeys": controls,
+                },
+            ):
+                with self.assertRaisesRegex(RuntimeError, "acquisition-only"):
+                    run(Mock(), SimpleNamespace(), backend)
+        controls.assert_not_called()
+        backend.tap.assert_not_called()
+        backend.command.assert_not_called()
+        backend.event.assert_not_called()
+        main = controller["main"]
+        reader = SimpleNamespace(
+            monotonic_ns=lambda: 1000, sample=Mock(return_value=(initial, None, None, None))
+        )
+        mocks = {
+            "Reader": Mock(return_value=nullcontext(reader)),
+            "SendInputBackend": Mock(),
+            "ArduinoBackend": Mock(),
+            "resolve_enrage": Mock(),
+            "resolve_action_bar_keys": Mock(),
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            with patch.dict(main.__globals__, mocks), redirect_stdout(io.StringIO()):
+                self.assertEqual(
+                    main(["--pid", "123", "--input-backend", "win32"], attempt_directory=temporary),
+                    1,
+                )
+            (path,) = Path(temporary).glob("telos-*.jsonl")
+            rows = [json.loads(line) for line in path.read_text().splitlines()]
+            self.assertEqual(rows[-1]["event"], "attempt_ended")
+            self.assertEqual(rows[-1]["result"], "incomplete")
+            self.assertTrue(
+                any(
+                    row["event"] == "stopped" and "acquisition-only" in row["reason"]
+                    for row in rows
+                )
+            )
+        for name in (
+            "SendInputBackend",
+            "ArduinoBackend",
+            "resolve_enrage",
+            "resolve_action_bar_keys",
+        ):
+            mocks[name].assert_not_called()
+
     def test_invalid_live_selection_and_replay_never_construct_input_or_reader(self):
         main = controller["main"]
         with patch.dict(
@@ -85,7 +143,20 @@ class InputBackendSelectionTests(unittest.TestCase):
 
     def test_explicit_win32_uses_no_serial_and_records_the_incomplete_attempt(self):
         main = controller["main"]
-        reader = SimpleNamespace(monotonic_ns=lambda: 1000)
+        reader = SimpleNamespace(
+            monotonic_ns=lambda: 1000,
+            sample=Mock(
+                return_value=(
+                    SimpleNamespace(
+                        status=Status.AVAILABLE,
+                        executable_sha256=controller["ORIGINAL_CLIENT_SHA256"].encode("ascii"),
+                    ),
+                    None,
+                    None,
+                    None,
+                )
+            ),
+        )
         backend = Mock()
         mocks = {
             "Reader": Mock(return_value=nullcontext(reader)),
@@ -1800,7 +1871,12 @@ class PracticeRunTests(unittest.TestCase):
         clock = 10 * SECOND_NS
         reader.monotonic_ns.return_value = clock
         info = SimpleNamespace(
-            pid=1, process_creation_time=2, monotonic_ns=clock, status=Status.AVAILABLE, sequence=1
+            pid=1,
+            process_creation_time=2,
+            monotonic_ns=clock,
+            status=Status.AVAILABLE,
+            sequence=1,
+            executable_sha256=controller["ORIGINAL_CLIENT_SHA256"].encode("ascii"),
         )
         player = Mock(clock_stalled_ns=0, gcd_reason=Reason.NONE, gcd_remaining_ms=0)
         player.variable.side_effect = {Variable.PRAYER_PACKED: 990}.get
@@ -1882,7 +1958,12 @@ class PracticeRunTests(unittest.TestCase):
         clock = 10 * SECOND_NS
         reader.monotonic_ns.return_value = clock
         info = SimpleNamespace(
-            pid=1, process_creation_time=2, monotonic_ns=clock, status=Status.AVAILABLE, sequence=1
+            pid=1,
+            process_creation_time=2,
+            monotonic_ns=clock,
+            status=Status.AVAILABLE,
+            sequence=1,
+            executable_sha256=controller["ORIGINAL_CLIENT_SHA256"].encode("ascii"),
         )
         player = Mock(clock_stalled_ns=0, gcd_reason=Reason.NONE, gcd_remaining_ms=0)
         player.variable.side_effect = {Variable.PRAYER_PACKED: 990}.get
@@ -1961,7 +2042,12 @@ class PracticeRunTests(unittest.TestCase):
         clock = 10 * SECOND_NS
         reader.monotonic_ns.return_value = clock
         info = SimpleNamespace(
-            pid=1, process_creation_time=2, monotonic_ns=clock, status=Status.AVAILABLE, sequence=1
+            pid=1,
+            process_creation_time=2,
+            monotonic_ns=clock,
+            status=Status.AVAILABLE,
+            sequence=1,
+            executable_sha256=controller["ORIGINAL_CLIENT_SHA256"].encode("ascii"),
         )
         player = Mock(clock_stalled_ns=0, gcd_reason=Reason.NONE, gcd_remaining_ms=0)
         player.variable.side_effect = {Variable.PRAYER_PACKED: 990}.get
@@ -2030,7 +2116,12 @@ class PracticeRunTests(unittest.TestCase):
         clock = 10 * SECOND_NS
         reader.monotonic_ns.return_value = clock
         info = SimpleNamespace(
-            pid=1, process_creation_time=2, monotonic_ns=clock, status=Status.AVAILABLE, sequence=1
+            pid=1,
+            process_creation_time=2,
+            monotonic_ns=clock,
+            status=Status.AVAILABLE,
+            sequence=1,
+            executable_sha256=controller["ORIGINAL_CLIENT_SHA256"].encode("ascii"),
         )
         player = Mock(clock_stalled_ns=0, gcd_reason=Reason.NONE, gcd_remaining_ms=0)
         player.variable.side_effect = {Variable.PRAYER_PACKED: 990}.get

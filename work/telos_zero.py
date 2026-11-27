@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from rs3_reader.action_bar_keys import displayed_bindings, refresh_binding
+from rs3_reader.action_bar_keys import COMPATIBILITY_SHA256, displayed_bindings, refresh_binding
 from rs3_reader.bot.attempt_log import CLEANSE_MAX_AGE_CLIENT_TICKS, AttemptLog
 from rs3_reader.bot.arbiter import P1BatchArbiter
 from rs3_reader.bot.actuator_sendinput import NativeKeyAction
@@ -27,6 +27,7 @@ from rs3_reader.bot.consumables import (
 )
 from rs3_reader.bot.damage_cadence import (
     DAMAGE_ABILITIES,
+    ORIGINAL_CLIENT_SHA256,
     DamageCadence,
     current_telos_target,
     ready_damage,
@@ -62,6 +63,11 @@ from rs3_reader.telemetry import NativeTelemetry, npc_health_record, player_hit_
 from rs3_reader.telos_prayer import MELEE_AUTO_SEQUENCE, ManualPrayerKeys, telos_actions
 
 ACTIVE_TELOS = 22891
+ACQUISITION_ONLY_CLIENT_SHA256 = "b0094eed5448b5bb805d9a9a6a13d4e685c341231071c2f5da07ee83118c80f9"
+# Previously exercised builds; membership does not establish complete prayer coverage.
+PRACTICE_INPUT_PROFILES = frozenset(
+    {ORIGINAL_CLIENT_SHA256.encode("ascii"), COMPATIBILITY_SHA256.encode("ascii")}
+)
 DORMANT_TELOS = 22892
 PHASE_FIVE_TELOS = 22908
 PHASE_FIVE_MIN_ENRAGE = 100
@@ -2258,17 +2264,26 @@ def observe(reader, duration, attempt=None, *, phase_five=False, before_sample=N
     return "time_limit" if attempt else 0
 
 
+def require_practice_input_profile(info):
+    """Refuse unexercised builds before opening input, independently of readable state."""
+    if info.status not in (Status.AVAILABLE, Status.PARTIAL):
+        raise RuntimeError("Cannot enable combat input without an available client snapshot")
+    if getattr(info, "executable_sha256", None) not in PRACTICE_INPUT_PROFILES:
+        raise RuntimeError("Client profile is acquisition-only; combat calibration is not enabled")
+
+
 def run(reader, args, board, attempt=None, *, cleanup=None):
     """Track an attached practice encounter and dispatch only from fresh native state."""
     from game_console import GameWindow, frame_target, move_pointer
 
     emit = attempt.write if attempt else log
-    keys = ManualPrayerKeys()
     phase_one = PhaseOne()
     initial, _, _, _, _ = boss_sample(reader)
     if initial.status not in (Status.AVAILABLE, Status.PARTIAL):
         reason = initial.message.decode(errors="replace")
         raise RuntimeError(f"Cannot start in the current client scene ({reason})")
+    require_practice_input_profile(initial)
+    keys = ManualPrayerKeys()
     identity = (initial.pid, initial.process_creation_time, reader.combat.scene_epoch)
     manual_engage = getattr(args, "manual_engage", False)
     window = keys.game_window(identity)
@@ -5134,8 +5149,6 @@ def main(argv=None, *, attempt_directory=None):
             replay(args.replay)
             return 0
         with Reader(pid=args.pid, worker_hz=0) as reader:
-            if live_input:
-                resolve_enrage(reader, args)
             if live_input or args.record_attempt:
                 directory = (
                     Path(attempt_directory)
@@ -5155,6 +5168,15 @@ def main(argv=None, *, attempt_directory=None):
                 )
                 print(f"Attempt log {path}", flush=True)
             if live_input:
+                initial, _, _, _ = reader.sample()
+                attempt.write(
+                    "input_profile_observed",
+                    executable_sha256=initial.executable_sha256.decode("ascii", "replace"),
+                    status=Status(initial.status).name.lower(),
+                )
+                require_practice_input_profile(initial)
+                resolve_enrage(reader, args)
+                attempt.write("practice_enrage_resolved", enrage=args.practice_enrage)
                 resolve_action_bar_keys(reader, args, attempt)
             if not live_input:
                 observed_end = observe(reader, args.duration or MAX_PRACTICE_SECONDS, attempt)
