@@ -378,6 +378,15 @@ component ``+0x788`` into the sequence application routine. That routine writes
 the application stamp to slot ``+0x7c`` (actor ``+0xb14``) after applying the
 sequence. The collector rechecks the stamp alongside the sequence IDs.
 
+952-4 uses actor stamp ``+0xb14`` as well, established independently from its
+constructor and application routine. Four loaded-code guards pin the component,
+slot and stamp accesses. A 25-second read-only world capture observed nine
+stamped applications, including an unchanged action ID with a new stamp, with
+no queue loss. The sampled logic clock was zero or one count ahead of each
+stamp. This is acquisition evidence from nearby NPCs, not a Telos timing or
+server prayer-check calibration. See
+``validation/npc-action-stamp-952-4.json``.
+
 NPC action event stream
 -----------------------
 
@@ -387,9 +396,9 @@ cursor of zero and advance it to ``next`` after each drain. ``lost`` reports
 overwritten entries. The queue stays readable between snapshot reads and each
 event identifies the sampled process, scene, NPC instance and client logic tick.
 
-On Compatibility Mode, a changed stamp on an active action slot emits one
-event even if the sequence ID stays the same. On the original executable, a
-change to a nonnegative action sequence emits an event. A newly observed NPC,
+On Compatibility Mode and 952-4, a changed stamp on an active action slot emits
+one event even if the sequence ID stays the same. The original executable and
+951-4 observe changes to a nonnegative action sequence only. A newly observed NPC,
 failed read, or scene change establishes a fresh baseline. The worker can miss
 changes between samples and applications that share a stamp. The stamp and
 observation time describe when the client processed or exposed an animation.
@@ -525,8 +534,10 @@ Before enabling live flicking, the remaining native observations are:
 * Attacker target identity: an NPC animating nearby may be attacking someone else.
 * Verified Telos sequence-to-attack/style mappings, conditioned on phase, distance
   and special-attack components. Do not identify attacks from an arbitrary ID.
-* Repeated-animation coverage in Telos combat. Compatibility Mode has a raw
-  application stamp. The original profile observes sequence changes only.
+* Repeated-animation coverage in Telos combat. Compatibility Mode and 952-4
+  have a raw application stamp. The original and 951-4 profiles observe
+  sequence changes only. Nearby-NPC acquisition does not establish complete
+  Telos attack coverage.
 * Prayer-check deadlines, including projectile travel and paired/scheduled hits;
   an animation start or a recorded hitsplat is not automatically that deadline.
 * Complete relevant incoming-attack coverage, including golems and phase changes.

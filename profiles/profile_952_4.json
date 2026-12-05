@@ -198,6 +198,22 @@
     {
       "rva": "0xce32af",
       "bytes": "cc405557415748"
+    },
+    {
+      "rva": "0xc432e4",
+      "bytes": "488d8f10030000"
+    },
+    {
+      "rva": "0xc19836",
+      "bytes": "488d8b88070000"
+    },
+    {
+      "rva": "0xc1a05b",
+      "bytes": "488d9388070000"
+    },
+    {
+      "rva": "0xc1ad38",
+      "bytes": "4489657c"
     }
   ],
   "variables": {
@@ -241,7 +257,8 @@
     "animation_component_offset": "0x310",
     "animation_vtable_rva": "0x15e5d80",
     "action_sequence_offset": "0xaa0",
-    "movement_sequence_offset": "0x970"
+    "movement_sequence_offset": "0x970",
+    "action_stamp_offset": "0xb14"
   },
   "local_actor": {
     "context_offset": "0x19fc8",

@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-05",
+  "status": "nearby_npc_acquisition_observed_telos_validation_pending",
+  "client_version": "952-4",
+  "executable_sha256": "3a85003c16ef5cdec79f8d5c22c1f39217c39a36b3ec817f9bbf671356892a52",
+  "profile_sha256": "681694838f02a4d87a375ed140929a838d25d65f8d8739098296f76033af25e1",
+  "profile_digest_scope": "UTF-8 repository text with LF newlines",
+  "static_mapping": {
+    "actor_component_offset": "0x310",
+    "component_action_slot_offset": "0x788",
+    "slot_sequence_offset": "0x8",
+    "slot_application_stamp_offset": "0x7c",
+    "actor_application_stamp_offset": "0xb14",
+    "component_update_rva": "0xc19cc0",
+    "application_rva": "0xc1a690",
+    "guards": {
+      "actor_component": "0xc432e4",
+      "constructor_action_slot": "0xc19836",
+      "application_action_slot": "0xc1a05b",
+      "application_stamp_store": "0xc1ad38"
+    },
+    "clock_units_live_validated": false,
+    "telos_repeated_attack_live_validated": false
+  },
+  "loaded_code_guards": {
+    "actor_component": {
+      "rva": "0xc432e4",
+      "bytes": "488d8f10030000"
+    },
+    "constructor_action_slot": {
+      "rva": "0xc19836",
+      "bytes": "488d8b88070000"
+    },
+    "application_action_slot": {
+      "rva": "0xc1a05b",
+      "bytes": "488d9388070000"
+    },
+    "application_stamp_store": {
+      "rva": "0xc1ad38",
+      "bytes": "4489657c"
+    }
+  },
+  "first_check": {
+    "duration_seconds": 30,
+    "active_scene_polls": 0,
+    "valid_animation_count": 0,
+    "events": 0,
+    "result": "Lobby-only capture; not usable field validation."
+  },
+  "world_check": {
+    "schema_version": 1,
+    "started_utc": "2026-12-05T11:53:17.895314+00:00",
+    "client_version": "952-4",
+    "duration_seconds": 25,
+    "pid": 65552,
+    "process_creation_time": 134409436969891596,
+    "automatic_input_sent": false,
+    "telos_combat": false,
+    "polls": 1605,
+    "unique_native_samples": 1605,
+    "active_scene_polls": 1605,
+    "valid_animations_range": [
+      7,
+      10
+    ],
+    "logic_clock_first": 75087,
+    "logic_clock_last": 76336,
+    "queue_loss": 0,
+    "event_count": 9,
+    "stamped_events": 9,
+    "same_active_sequence_events": 1,
+    "logic_clock_minus_stamp_counts": {
+      "1": 8,
+      "0": 1
+    },
+    "same_sequence_example": {
+      "sequence": 6,
+      "sample_sequence": 1265,
+      "instance_id": 8,
+      "config_id": 26875,
+      "previous_action_sequence": 34522,
+      "action_sequence": 34522,
+      "logic_tick": 75719,
+      "application_stamp": 75718,
+      "flags": 1
+    }
+  },
+  "checks": {
+    "ctest_targets": [
+      "native_lifecycle",
+      "native_combat",
+      "python"
+    ],
+    "targets_passed": 3,
+    "public_event_size_bytes": 80,
+    "changed_public_abi": false
+  },
+  "limitations": [
+    "Nearby NPCs only; no Telos encounter or game input.",
+    "Observed stamps are client application tags, not server protection deadlines.",
+    "Clock source and Telos repeated-attack coverage require separate verification.",
+    "No automatic combat profile or prayer policy was enabled."
+  ]
+}

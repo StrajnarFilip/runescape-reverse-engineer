@@ -1,5 +1,28 @@
 # Soul Split and protection calibration
 
+## 952-4 repeated-action acquisition (2026-12-05)
+
+**Static finding:** the hash-pinned 952-4 actor embeds its animation component
+at `+0x310`, whose action slot is at `+0x788`. The application routine commits
+the sequence at slot `+8`, then writes its supplied stamp at slot `+0x7c`:
+actor `+0xb14`. Four loaded-code guards pin these field accesses. The C event
+collector rechecks the stamp and retains new applications with an unchanged
+sequence ID. Its existing Python binding and attempt-log fields carry this
+raw stamp; no new public struct layout is needed.
+
+**Observed, outside combat:** 1,605 native samples over 25 seconds stayed in
+scene 30 on the intended account. Nine stamped events included one repeated
+active sequence ID, with zero queue loss. The sampled logic clock was zero or
+one count ahead of the stamp in these nine observations. The first, earlier
+30-second check was in the lobby and produced no valid animation observations;
+it does not count as validation.
+
+**Still unknown:** Telos repeated-attack coverage on 952-4, complete stamp clock
+provenance, server protection deadlines and Soul Split healing attribution.
+This finding changes acquisition only. It does not enable automatic prayer
+switches or inherit older-build combat calibration.
+[Compact evidence](../../docs/validation/npc-action-stamp-952-4.json)
+
 ## Current binding source (2026-11-17)
 
 **Observed:** the original-profile native UI accessor resolved the current

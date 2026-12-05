@@ -1053,5 +1053,7 @@
     "Repeated action-ID application stamps, scene hazards, cleanse text and final phase-5 coverage remain unfinished for the new build.",
     "The live check is short and stationary; it is not a throughput guarantee or a movement/hitmark attribution calibration."
   ],
-  "profile_digest_scope": "UTF-8 repository text with LF newlines"
+  "profile_digest_scope": "UTF-8 repository text with LF newlines",
+  "profile_revision": "1ae5098",
+  "follow_up": "docs/validation/npc-action-stamp-952-4.json records the subsequent guarded repeated-action acquisition port."
 }

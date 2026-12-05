@@ -73,6 +73,13 @@ GUARDS = (
     (0xCDC40F, 7),
 )
 RIP_LEA = re.compile(b"[\x48\x4c]\x8d[\x05\x0d\x15\x1d\x25\x2d\x35\x3d]....", re.DOTALL)
+ACTION_STAMP_REVIEW_952_4 = {
+    "actor_component": (0xC432E4, "488d8f10030000"),
+    "constructor_action_slot": (0xC19836, "488d8b88070000"),
+    "application_action_slot": (0xC1A05B, "488d9388070000"),
+    "application_stamp_store": (0xC1AD38, "4489657c"),
+}
+ACTION_STAMP_OFFSET = 0x310 + 0x788 + 0x7C
 
 
 def relocate_data(reference, current, target):
@@ -266,6 +273,27 @@ def build(reference_path, current_path, version="951-4"):
             dict(rva=hex(rva), bytes=current.get_data(rva, 64).hex()) for rva in callbacks.values()
         )
         profile["signatures"].extend(row["current"] for row in overrides)
+        stamp_evidence = None
+        if version == "952-4":
+            for name, (rva, encoded) in ACTION_STAMP_REVIEW_952_4.items():
+                if current.get_data(rva, len(bytes.fromhex(encoded))).hex() != encoded:
+                    raise ValueError("Changed action application field access: " + name)
+                profile["signatures"].append(dict(rva=hex(rva), bytes=encoded))
+            # The actor component owns the action slot; its application routine
+            # commits the new sequence and then stores the supplied stamp.
+            profile["npcs"]["action_stamp_offset"] = hex(ACTION_STAMP_OFFSET)
+            stamp_evidence = dict(
+                actor_component_offset="0x310",
+                component_action_slot_offset="0x788",
+                slot_sequence_offset="0x8",
+                slot_application_stamp_offset="0x7c",
+                actor_application_stamp_offset=hex(ACTION_STAMP_OFFSET),
+                component_update_rva="0xc19cc0",
+                application_rva="0xc1a690",
+                guards={name: hex(row[0]) for name, row in ACTION_STAMP_REVIEW_952_4.items()},
+                clock_units_live_validated=False,
+                telos_repeated_attack_live_validated=False,
+            )
         profile["validation"] = dict(
             acquisition="Static member-offset comparison; live checks pending",
             combat_semantics_inherited=False,
@@ -285,6 +313,8 @@ def build(reference_path, current_path, version="951-4"):
             ],
             live_validated=False,
         )
+        if stamp_evidence is not None:
+            evidence["npc_action_application_stamp"] = stamp_evidence
         return profile, evidence
     finally:
         reference.close()

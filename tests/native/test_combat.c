@@ -102,9 +102,9 @@ static uint64_t action_event_sequence(const fixture *test_fixture)
     return test_fixture->context->npc_action_event_sequence;
 }
 
-static void reports_applied_actions_with_stamps(void)
+static void check_applied_actions_with_stamps(const client_profile *profile)
 {
-    client_profile stamped_profile = profile_compatibility;
+    client_profile stamped_profile = *profile;
     stamped_profile.has_position = 0;
     fixture *test_fixture = fixture_create_for_profile(&stamped_profile);
     rs3_snapshot *snapshot = test_fixture->snapshot;
@@ -180,6 +180,12 @@ static void reports_applied_actions_with_stamps(void)
     assert(fixture_decode(test_fixture) && snapshot->combat.scene_epoch == 0);
     assert(action_event_sequence(test_fixture) == next);
     fixture_destroy(test_fixture);
+}
+
+static void reports_applied_actions_with_stamps(void)
+{
+    check_applied_actions_with_stamps(&profile_compatibility);
+    check_applied_actions_with_stamps(&profile_952_4);
 }
 
 static void reports_sequence_changes_without_stamps(void)

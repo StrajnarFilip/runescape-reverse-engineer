@@ -116,3 +116,12 @@ check issued no game inputs. See
 unvalidated. Overload and special-effect endpoints stay raw; neither update
 inherits the old duration calibration. The practice runner continues to reject
 952-4 combat input. Missing signals and encounter verification still need work.
+
+The subsequent repeated-action port adds four independent loaded-code guards
+and the actor's application stamp at ``+0xb14``. A 25-second world capture
+recorded nine stamped events with no queue loss, including a repeated sequence
+ID. The existing 80-byte C event and Python binding expose the stamp without
+an ABI change. Static provenance, the earlier lobby-only failed check and the
+successful nearby-NPC acquisition check are recorded in
+``docs/validation/npc-action-stamp-952-4.json``. Telos-specific coverage and
+protection deadlines remain unvalidated.

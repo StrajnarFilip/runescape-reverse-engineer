@@ -186,6 +186,8 @@ def primary_addresses(primary):
     }
     if primary["npcs"].get("animation_layout_verified"):
         addresses["npc_animation_vtable_rva"] = primary["npcs"]["animation_vtable_rva"]
+    if "action_stamp_offset" in primary["npcs"]:
+        addresses["npc_action_stamp_offset"] = primary["npcs"]["action_stamp_offset"]
     return addresses
 
 
