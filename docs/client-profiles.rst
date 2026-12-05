@@ -66,3 +66,22 @@ position/anchor checks, then actual Telos evidence for new-build mechanics,
 prayers and special outcomes. No further dummy test is required by this port.
 Full phase-5 handling, complete Soul Split healing attribution and final
 zero-miss encounter verification remain outstanding.
+
+Later route evidence and installed update
+----------------------------------------
+
+On 2026-11-27 the intended 10,400-HP account reached dormant Telos in an
+assisted 300% practice route on 951-4. The corrected automatic diagonal reached
+the recorded relative offset in a different instance, and the production
+position gate passed on fresh native telemetry. This is a position check,
+not combat validation. Input interruptions, operator assistance and capture
+gaps prevent calling the whole route autonomous. See
+``docs/validation/wars-retreat-telos-route-2026-11-27.json`` and its decoded log.
+
+On 2026-12-05 the installed executable changed to 952-4, SHA-256
+``3a85003c16ef5cdec79f8d5c22c1f39217c39a36b3ec817f9bbf671356892a52``.
+The prior process no longer exists. Static comparisons are local research;
+952-4 is not a supported acquisition or combat profile. Whole-window matches
+are missing for several callbacks/guards, so copying the earlier profile and
+replacing its hash would be incorrect. The earlier route result remains
+scoped to the executable and process lifetime recorded in its log.

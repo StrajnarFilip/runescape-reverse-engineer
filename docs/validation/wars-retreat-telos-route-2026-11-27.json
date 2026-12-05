@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-27",
+  "status": "Assisted route reached dormant Telos; exact diagonal and live position gate passed once. Autonomous route and combat not verified.",
+  "decoded_log": "training-data/telos-route-20261127-assisted.jsonl",
+  "decoded_log_sha256": "46778ed80cd974eb02ed44c6d8c5b7ef42e86c5af257f5a48afcb805b3033a7c",
+  "decoded_rows": 106,
+  "client_version": "951-4",
+  "executable_sha256": "b0094eed5448b5bb805d9a9a6a13d4e685c341231071c2f5da07ee83118c80f9",
+  "segments": [
+    {
+      "schema_version": 1,
+      "sequence": 6,
+      "event": "route_segment_ended",
+      "timestamp_ms": 1795811606189,
+      "native_ns": 93978224788400,
+      "game_tick": {
+        "index": 1632,
+        "phase_ms": null,
+        "uncertainty_ms": null
+      },
+      "segment": 1,
+      "frames": 6738,
+      "span_seconds": 145.2787258,
+      "maximum_sample_gap_ms": 47.403,
+      "input_events": 89,
+      "injected_input_events": 6,
+      "maximum_reported_queue_loss": {
+        "input": 0,
+        "native": 0,
+        "npc": 0,
+        "npc_hits": 0,
+        "player_hits": 0,
+        "inventory": 0
+      }
+    },
+    {
+      "schema_version": 1,
+      "sequence": 81,
+      "event": "route_segment_ended",
+      "timestamp_ms": 1795812584162,
+      "native_ns": 94956237143100,
+      "game_tick": {
+        "index": 3262,
+        "phase_ms": null,
+        "uncertainty_ms": null
+      },
+      "segment": 2,
+      "frames": 38852,
+      "span_seconds": 899.9340036,
+      "maximum_sample_gap_ms": 51.363,
+      "input_events": 377,
+      "injected_input_events": 83,
+      "maximum_reported_queue_loss": {
+        "input": 0,
+        "native": 0,
+        "npc": 0,
+        "npc_hits": 0,
+        "player_hits": 0,
+        "inventory": 0
+      }
+    },
+    {
+      "schema_version": 1,
+      "sequence": 105,
+      "event": "route_segment_ended",
+      "timestamp_ms": 1795812944844,
+      "native_ns": 95316931879400,
+      "game_tick": {
+        "index": 3863,
+        "phase_ms": null,
+        "uncertainty_ms": null
+      },
+      "segment": 3,
+      "frames": 12755,
+      "span_seconds": 288.5415276,
+      "maximum_sample_gap_ms": 47.9198,
+      "input_events": 100,
+      "injected_input_events": 21,
+      "maximum_reported_queue_loss": {
+        "input": 0,
+        "native": 0,
+        "npc": 0,
+        "npc_hits": 0,
+        "player_hits": 0,
+        "inventory": 0
+      }
+    }
+  ],
+  "native_frames": 58345,
+  "screen_frames": 10918,
+  "input_events": 566,
+  "position_gate": {
+    "valid": true,
+    "reason": null,
+    "player_tile": [
+      10143,
+      4558,
+      0
+    ],
+    "expected_tile": [
+      10143,
+      4558,
+      0
+    ],
+    "anchor_tile": [
+      10131,
+      4563,
+      0
+    ],
+    "anchor_instance_id": 1,
+    "anchor_runtime_id": 163,
+    "required_offset": [
+      12,
+      -5,
+      0
+    ]
+  },
+  "final_health": 10400,
+  "final_adrenaline_percent": 120,
+  "main_hand_id": 1377,
+  "off_hand_id": 52063,
+  "enrage": 300,
+  "enrage_source": "visible_setup_and_practice_message; custom text submitted during user interruption",
+  "practice_mode": true,
+  "combat_started": false,
+  "complete_kill": false,
+  "automatic_diagonal_reproduced_once": true,
+  "autonomous_route_verified": false,
+  "limitations": [
+    "Bank authentication was performed manually with both recorders stopped. No credential entry is included.",
+    "Concurrent user inputs interrupted multiple tool requests. Call notes do not prove delivery; native transitions are logged separately.",
+    "The custom-enrage input and some camera/staging movement were user-assisted. One staging move occurred between capture segments.",
+    "The nominal 50 Hz native captures are separate segments; no continuity or input completeness is claimed across the gaps.",
+    "The first diagonal projection used the wrong floor height and landed at (10145,4554,0). After a north camera reset and arena height 4549, the corrected clicks reached (10144,4557,0), then (10143,4558,0).",
+    "The recorded starting-ledge height was 8165; arena actor height was 4549. Projection at a nearby actor height is valid only on that known floor; it is not a general terrain decoder.",
+    "Local actor instance IDs restart with each reader; compare actor lifetimes only within a capture.",
+    "The existing position gate passed through the production WorldState adapter. This does not bypass the separate executable/timing/combat readiness guards.",
+    "No automatic prayer flicks, combat opening or kill were attempted. The current installed build later changed to 952-4."
+  ],
+  "private_artifacts": [
+    "work/route-replay-20261127-02.jsonl.gz",
+    "work/route-replay-20261127-03.jsonl.gz",
+    "work/route-replay-20261127-04.jsonl.gz"
+  ]
+}

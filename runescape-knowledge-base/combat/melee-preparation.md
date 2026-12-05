@@ -177,6 +177,40 @@ Reproduction must resolve current objects, window geometry and scene anchors;
 recorded pixels and instanced tile coordinates are not portable targets.
 Automatic reproduction has not been verified.
 
+## Assisted route and starting-tile check (2026-11-27)
+
+**Observed on 951-4:** the preparation and entry replay reached a 300% practice
+instance with dormant Telos, 10,400 HP and 120% adrenaline. The battleaxe special
+used `=` with item 1377 equipped; adrenaline changed from 120% to 30%, then the
+crystal restored 120%. The final corrected ground clicks reached
+`(10144,4557,0)`, then `(10143,4558,0)`. Dormant config 22892 was at
+`(10131,4563,0)`, facing 0 degrees. This reproduces the required `(-1,+1,0)`
+diagonal and the earlier `(12,-5,0)` anchor offset in a second instance.
+The production `IntegratedP1Rotation.start_position` gate passed through the
+normal native-telemetry and `WorldState` adapters, without dispatching input.
+
+**Projection correction:** the staging ledge had fine height 8165; the arena
+actor height was 4549. A first click projected at the ledge height missed and
+landed at `(10145,4554,0)`. Resetting the camera north exposed the floor; using
+the known arena height and checking each native arrival reached the intended
+tiles. Never reuse the player's height across this ledge-to-arena change or
+treat an occluded projected pixel as a verified Walk destination.
+
+This was an **assisted route**, with manual authentication, interrupted tool
+inputs, custom-enrage entry and camera/staging help. A staging move occurred
+between recorder segments. It does not prove a fully autonomous route, a
+combat-ready profile, a successful P1 opening or a kill. The exact final
+diagonal was sent automatically and independently confirmed in the native log.
+See the [decoded replay](../../training-data/telos-route-20261127-assisted.jsonl)
+and [validation report](../../docs/validation/wars-retreat-telos-route-2026-11-27.json).
+Raw keys, screenshots, chat and authentication remain local or unrecorded.
+
+**Current-build check, 2026-12-05:** the installed executable is now 952-4,
+SHA-256 `3a85003c16ef5cdec79f8d5c22c1f39217c39a36b3ec817f9bbf671356892a52`.
+The older process lifetime and position are historical evidence. A new static
+signature audit is research only; it does not authorize applying 951-4 offsets
+or combat timing to this build.
+
 ## Earlier account setup and research history
 
 The following entries describe the November 13 session, not current bindings or
