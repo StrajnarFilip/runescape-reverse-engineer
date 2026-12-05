@@ -2,7 +2,7 @@ Client profiles and update evidence
 ==================================
 
 The DLL supports the original 951-3 executable, its existing Compatibility Mode
-variant and the independently mapped 951-4 acquisition build. Each profile pins
+variant and the independently mapped 951-4 and 952-4 acquisition builds. Each profile pins
 the whole executable SHA-256, loaded instruction bytes, domain callbacks and
 typed actor/context vtables. No runtime signature scanner guesses offsets.
 The public C ABI and caller ownership are unchanged.
@@ -80,8 +80,39 @@ gaps prevent calling the whole route autonomous. See
 
 On 2026-12-05 the installed executable changed to 952-4, SHA-256
 ``3a85003c16ef5cdec79f8d5c22c1f39217c39a36b3ec817f9bbf671356892a52``.
-The prior process no longer exists. Static comparisons are local research;
-952-4 is not a supported acquisition or combat profile. Whole-window matches
-are missing for several callbacks/guards, so copying the earlier profile and
-replacing its hash would be incorrect. The earlier route result remains
-scoped to the executable and process lifetime recorded in its log.
+The prior process no longer exists. Its route result remains scoped to the
+executable and process lifetime recorded in that log.
+
+952-4 acquisition port
+---------------------
+
+``profiles/profile_952_4.json`` now supplies a separate acquisition profile.
+The builder checks the two domain callback prefixes, 28 module guards and
+constructor references for relocated data. Three longer function comparisons
+changed beyond the required member accesses; reviewed shorter windows still
+match uniquely. The old hitmark forwarding wrapper was inlined. The new guard
+pins the actor ``+0x78`` / ``+0xf18`` member loads, and the builder verifies
+their call to the separately matched hitmark writer. It does not merely
+replace a hash or apply a uniform address shift.
+
+Reproduce the candidate from hash-pinned local executables::
+
+    python work/build_profile_951_4_candidate.py --reference work/profile-951-3.original.exe --version 952-4 --output work/profile-952-4-candidate.json --evidence work/profile-952-4-evidence.json
+
+The generator accepts ``--additional-profile`` while preserving the previous
+profiles, rejects shared-layout/variable-ID changes and duplicate identities,
+and emits independent guard tables. Native lifecycle checks exercise both
+update profiles against changed code, wrong vtables and cached lobby values.
+The public C ABI did not change.
+
+The read-only live check observed 201 available samples on one process
+lifetime: 10,400/10,400 HP, War's Retreat tile ``(3294,10127,0)``, valid camera
+and NPC channels, an advancing received-tick counter, and 56 complete native
+action labels. All four configured curses were readable. This short stationary
+check issued no game inputs. See
+``docs/validation/client-profile-952-4-porting.json``.
+
+952-4 combat timing, phase semantics and successful ability outcomes remain
+unvalidated. Overload and special-effect endpoints stay raw; neither update
+inherits the old duration calibration. The practice runner continues to reject
+952-4 combat input. Missing signals and encounter verification still need work.

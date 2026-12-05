@@ -15,6 +15,38 @@ class ProfileGenerationTests(unittest.TestCase):
         self.primary = json.loads((ROOT / "profiles/profile_951_3.json").read_text())
         self.compatibility = json.loads((ROOT / "profiles/profile_6ada3f59.json").read_text())
         self.updated = json.loads((ROOT / "profiles/profile_951_4.json").read_text())
+        self.additional = json.loads((ROOT / "profiles/profile_952_4.json").read_text())
+
+    def generate(self, additional):
+        return generator["generate"](
+            *(
+                json.dumps(row).encode()
+                for row in (self.primary, self.compatibility, self.updated, additional)
+            )
+        )
+
+    def test_additional_update_keeps_independent_guards_and_addresses(self):
+        header, source = self.generate(self.additional)
+        self.assertIn(self.additional["sha256"], header)
+        self.assertIn(self.updated["sha256"], header)
+        self.assertIn("const client_profile profile_952_4", source)
+        self.assertIn(".code_overrides = update_952_4_code_overrides", source)
+        self.assertIn(".code_overrides = updated_code_overrides", source)
+
+    def test_additional_update_rejects_changed_layout_or_duplicate_identity(self):
+        for field in ("layout", "variable", "identity", "identifier"):
+            with self.subTest(field=field):
+                profile = copy.deepcopy(self.additional)
+                if field == "layout":
+                    profile["npcs"]["health_max_offset"] = "0x1180"
+                elif field == "variable":
+                    profile["variables"]["health_max"] += 1
+                elif field == "identity":
+                    profile["sha256"] = self.updated["sha256"]
+                else:
+                    profile["version"] = "invalid-profile-name"
+                with self.assertRaises(ValueError):
+                    self.generate(profile)
 
     def test_update_cannot_silently_change_shared_offsets_or_variable_ids(self):
         for changed in ("layout", "variable"):

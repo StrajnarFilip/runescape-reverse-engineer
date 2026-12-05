@@ -207,9 +207,15 @@ Raw keys, screenshots, chat and authentication remain local or unrecorded.
 
 **Current-build check, 2026-12-05:** the installed executable is now 952-4,
 SHA-256 `3a85003c16ef5cdec79f8d5c22c1f39217c39a36b3ec817f9bbf671356892a52`.
-The older process lifetime and position are historical evidence. A new static
-signature audit is research only; it does not authorize applying 951-4 offsets
-or combat timing to this build.
+The older process lifetime and position are historical evidence. The separate
+952-4 acquisition port passed 201 read-only live samples on the 10,400-HP account
+at War's Retreat, with native tiles, camera, NPCs, advancing received ticks and
+56 action labels. The four curse bindings still match the configured Ctrl+F
+keys. Static mapping and the complete 16-target test run are in the
+[952-4 report](../../docs/validation/client-profile-952-4-porting.json).
+No input was sent during that check. Combat timing, phase semantics, special
+outcomes and healing attribution are still unvalidated for this build; the
+combat runner has not been enabled on it.
 
 ## Earlier account setup and research history
 

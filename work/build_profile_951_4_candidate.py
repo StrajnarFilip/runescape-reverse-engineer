@@ -1,6 +1,6 @@
-"""Reproduce reviewed static 951-4 addresses; output is not enabled automatically.
+"""Reproduce reviewed static update addresses; output is not enabled automatically.
 
-Requires the original 951-3 PE and the installed 951-4 PE, both hash checked.
+Requires the original 951-3 PE and a selected reviewed update PE, both hash checked.
 Structure displacements are retained when comparing code. The callback prefix
 comparison ends before relocated absolute jump-table references. UI lookup
 951-4 adds a negative-index check; its inspected member loads are unchanged.
@@ -20,12 +20,28 @@ add_import_paths(vendor=True)
 
 import pefile  # noqa: E402
 
-UPDATED_SHA256 = "b0094eed5448b5bb805d9a9a6a13d4e685c341231071c2f5da07ee83118c80f9"
 CALLBACK_PREFIX_BYTES = 96
-CALLBACKS = {0x4819D0: 0x481A80, 0x481AC0: 0x481B70}
+REVIEWED_BUILDS = {
+    "951-4": {
+        "sha256": "b0094eed5448b5bb805d9a9a6a13d4e685c341231071c2f5da07ee83118c80f9",
+        "callbacks": {0x4819D0: 0x481A80, 0x481AC0: 0x481B70},
+        "ui_lookup": (0xC71060, 32, 0xC71A40, 48),
+        "short_windows": {},
+    },
+    "952-4": {
+        "sha256": "3a85003c16ef5cdec79f8d5c22c1f39217c39a36b3ec817f9bbf671356892a52",
+        "callbacks": {0x4819D0: 0x482870, 0x481AC0: 0x482960},
+        "ui_lookup": (0xC71060, 32, 0xC78280, 48),
+        # Full function windows changed after these unchanged, uniquely matched guards.
+        "short_windows": {
+            0x36960D: (0x3692AD, 64),
+            0x320D9E: (0x3216A8, 32),
+            0x392689: (0x392DA9, 32),
+        },
+    },
+}
 # (original guard RVA, original guard length, replacement RVA, replacement length).
 # Other replacements must have exactly one full static-window match.
-UI_LOOKUP = (0xC71060, 32, 0xC71A40, 48)
 GUARDS = (
     (0x6EE1F0, 8),
     (0x44B690, 9),
@@ -98,10 +114,12 @@ def relocate_data(reference, current, target):
     return destinations.pop(), references
 
 
-def build(reference_path, current_path):
+def build(reference_path, current_path, version="951-4"):
     """Return a candidate profile and compact static evidence, never a live claim."""
     comparisons = compare(reference_path, current_path)
-    if comparisons["current_sha256"] != UPDATED_SHA256:
+    reviewed = REVIEWED_BUILDS[version]
+    callbacks, ui_lookup = reviewed["callbacks"], reviewed["ui_lookup"]
+    if comparisons["current_sha256"] != reviewed["sha256"]:
         raise ValueError("The reviewed update is not this executable")
     reference = pefile.PE(str(reference_path), fast_load=True)
     current = pefile.PE(str(current_path), fast_load=True)
@@ -112,7 +130,7 @@ def build(reference_path, current_path):
             for row in comparisons["candidates"]
             if row["unambiguous"]
         }
-        for before, after in CALLBACKS.items():
+        for before, after in callbacks.items():
             pattern, length = instruction_pattern(
                 reference.get_data(before, CALLBACK_PREFIX_BYTES),
                 reference.OPTIONAL_HEADER.ImageBase + before,
@@ -120,7 +138,45 @@ def build(reference_path, current_path):
             if length < 64 or not pattern.fullmatch(current.get_data(after, length)):
                 raise ValueError("Changed callback prefix")
             mappings[before] = after
-        mappings[UI_LOOKUP[0]] = UI_LOOKUP[2]
+        for before, (after, length) in reviewed["short_windows"].items():
+            pattern, covered = instruction_pattern(
+                reference.get_data(before, length), reference.OPTIONAL_HEADER.ImageBase + before
+            )
+            candidates = [
+                section.VirtualAddress + match.start()
+                for section in current.sections
+                if section.Characteristics & EXECUTABLE_SECTION
+                for match in pattern.finditer(section.get_data())
+            ]
+            if covered < 24 or candidates != [after]:
+                raise ValueError("Changed or ambiguous reviewed short guard: " + hex(before))
+            mappings[before] = after
+        # The negative-index check and unchanged vector loads are independently pinned.
+        reviewed_ui = json.loads((PROFILES_DIRECTORY / "profile_951_4.json").read_text())
+        expected_ui = next(
+            row["current"]["bytes"]
+            for row in reviewed_ui["code_guard_overrides"]
+            if int(row["previous"]["rva"], 0) == ui_lookup[0]
+        )
+        if current.get_data(ui_lookup[2], ui_lookup[3]).hex() != expected_ui:
+            raise ValueError("Changed UI lookup member accesses")
+        mappings[ui_lookup[0]] = ui_lookup[2]
+        signature_lengths = {}
+        if version == "952-4":
+            # The old hitmark forwarding wrapper was inlined. Two decoded callers
+            # retain actor+0x78 and actor+0xf18, then call the matched hitmark writer.
+            replacement = 0x3F9A78
+            if current.get_data(replacement, 11).hex() != "488b5178488b89180f0000":
+                raise ValueError("Changed inlined actor hitmark member accesses")
+            call_rva = 0x3F9A8D
+            call = current.get_data(call_rva, 5)
+            if (
+                call[0] != 0xE8
+                or call_rva + 5 + struct.unpack_from("<i", call, 1)[0] != mappings[0xCD0870]
+            ):
+                raise ValueError("Inlined actor hitmark call targets another function")
+            mappings[0xC42F80] = replacement
+            signature_lengths[0xC42F80] = 11
         # Resolve actual constructors/references; neighbouring vtables moved by different amounts.
         data_checks = []
         data_rvas = {}
@@ -170,7 +226,7 @@ def build(reference_path, current_path):
         overrides = []
         for before, length in GUARDS:
             after = mappings[before]
-            current_length = UI_LOOKUP[3] if before == UI_LOOKUP[0] else length
+            current_length = ui_lookup[3] if before == ui_lookup[0] else length
             overrides.append(
                 dict(
                     previous=dict(rva=hex(before), bytes=reference.get_data(before, length).hex()),
@@ -179,15 +235,16 @@ def build(reference_path, current_path):
                     ),
                 )
             )
-        profile["version"], profile["sha256"] = "951-4", UPDATED_SHA256
+        profile["version"], profile["sha256"] = version, reviewed["sha256"]
         for row in profile["signatures"]:
             old_rva = int(row["rva"], 0)
             new_rva = mappings[old_rva]
             row["rva"] = hex(new_rva)
-            row["bytes"] = current.get_data(new_rva, len(bytes.fromhex(row["bytes"]))).hex()
+            length = signature_lengths.get(old_rva, len(bytes.fromhex(row["bytes"])))
+            row["bytes"] = current.get_data(new_rva, length).hex()
         for domain in ("player", "client"):
             profile["domains"][domain]["handler_rva"] = hex(
-                CALLBACKS[int(profile["domains"][domain]["handler_rva"], 0)]
+                callbacks[int(profile["domains"][domain]["handler_rva"], 0)]
             )
         profile["code_guard_overrides"] = overrides
         profile["rva_relocations"] = [
@@ -206,7 +263,7 @@ def build(reference_path, current_path):
             profile["npcs"][field] = hex(mappings[int(core_data[name], 0)])
         # Attach-time guards cover callbacks and every module override as well as core signatures.
         profile["signatures"].extend(
-            dict(rva=hex(rva), bytes=current.get_data(rva, 64).hex()) for rva in CALLBACKS.values()
+            dict(rva=hex(rva), bytes=current.get_data(rva, 64).hex()) for rva in callbacks.values()
         )
         profile["signatures"].extend(row["current"] for row in overrides)
         profile["validation"] = dict(
@@ -217,7 +274,8 @@ def build(reference_path, current_path):
         evidence = dict(
             schema_version=1,
             reference_sha256=comparisons["reference_sha256"],
-            updated_sha256=UPDATED_SHA256,
+            updated_sha256=reviewed["sha256"],
+            version=version,
             data_identity_checks=data_checks,
             module_guards=len(overrides),
             callback_prefix_bytes=CALLBACK_PREFIX_BYTES,
@@ -239,8 +297,9 @@ def main():
     parser.add_argument("--current", type=Path, default=INSTALLED_CLIENT_PATH)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
+    parser.add_argument("--version", choices=tuple(REVIEWED_BUILDS), default="951-4")
     args = parser.parse_args()
-    profile, evidence = build(args.reference, args.current)
+    profile, evidence = build(args.reference, args.current, args.version)
     args.output.write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8")
     args.evidence.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(dict(profile=str(args.output), guards=evidence["module_guards"])))

@@ -7,7 +7,12 @@
 
 int profile_uses_primary_layout(const client_profile *profile)
 {
-    return profile == &profile_primary || profile == &profile_updated;
+    return profile == &profile_primary || profile_has_independent_guards(profile);
+}
+
+int profile_has_independent_guards(const client_profile *profile)
+{
+    return profile == &profile_updated || profile == &profile_952_4;
 }
 
 uint32_t profile_resolve_rva(const client_profile *profile, uint32_t original_rva)
@@ -16,7 +21,7 @@ uint32_t profile_resolve_rva(const client_profile *profile, uint32_t original_rv
     {
         return 0;
     }
-    if (profile != &profile_updated)
+    if (!profile_has_independent_guards(profile))
     {
         return original_rva;
     }
@@ -48,7 +53,7 @@ int profile_code_matches(rs3_context *context, uint32_t original_rva,
     }
     uint32_t rva = original_rva;
     const unsigned char *expected = original_bytes;
-    if (context->target.profile == &profile_updated)
+    if (profile_has_independent_guards(context->target.profile))
     {
         const profile_code_override *replacement = NULL;
         const client_profile *profile = context->target.profile;

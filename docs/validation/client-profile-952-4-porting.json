@@ -1,0 +1,1057 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-05",
+  "status": "acquisition_supported_combat_validation_pending",
+  "executable_sha256": "3a85003c16ef5cdec79f8d5c22c1f39217c39a36b3ec817f9bbf671356892a52",
+  "client_version": "952-4",
+  "profile_sha256": "925a399dcc39e71b4a9b87c06a85b52261573330e018fc67e03cfef1c4bebd94",
+  "static_mapping": {
+    "schema_version": 1,
+    "reference_sha256": "fd8afd32f9829b1fb0a953b238c504e75526b7af5e2920120aa027777a358d45",
+    "updated_sha256": "3a85003c16ef5cdec79f8d5c22c1f39217c39a36b3ec817f9bbf671356892a52",
+    "version": "952-4",
+    "data_identity_checks": [
+      {
+        "name": "PRIMARY_MENU_VTABLE_RVA",
+        "previous_rva": "0x15364c8",
+        "current_rva": "0x153faa0",
+        "references": [
+          {
+            "previous_instruction": "0x38ef80",
+            "current_instruction": "0x38f6a0",
+            "compared_bytes": 58
+          },
+          {
+            "previous_instruction": "0x38fd6a",
+            "current_instruction": "0x39048a",
+            "compared_bytes": 63
+          }
+        ]
+      },
+      {
+        "name": "MINIMAP_COMPONENT_VTABLE_RVA",
+        "previous_rva": "0x1531208",
+        "current_rva": "0x153a718",
+        "references": [
+          {
+            "previous_instruction": "0x3203df",
+            "current_instruction": "0x320c7f",
+            "compared_bytes": 62
+          },
+          {
+            "previous_instruction": "0x331508",
+            "current_instruction": "0x3311b8",
+            "compared_bytes": 64
+          }
+        ]
+      },
+      {
+        "name": "MINIMAP_SPRITE_VTABLE_RVA",
+        "previous_rva": "0x15de040",
+        "current_rva": "0x15e7720",
+        "references": [
+          {
+            "previous_instruction": "0xcad192",
+            "current_instruction": "0xcb46f2",
+            "compared_bytes": 59
+          },
+          {
+            "previous_instruction": "0xcad688",
+            "current_instruction": "0xcb4be8",
+            "compared_bytes": 63
+          }
+        ]
+      },
+      {
+        "name": "UI_MANAGER_VTABLE_RVA",
+        "previous_rva": "0x15382c8",
+        "current_rva": "0x15418a8",
+        "references": [
+          {
+            "previous_instruction": "0x3c5522",
+            "current_instruction": "0x3c5df2",
+            "compared_bytes": 64
+          },
+          {
+            "previous_instruction": "0x3c6234",
+            "current_instruction": "0x3c6b04",
+            "compared_bytes": 63
+          }
+        ]
+      },
+      {
+        "name": "UI_LOOKUP_VTABLE_RVA",
+        "previous_rva": "0x15382e8",
+        "current_rva": "0x15418c8",
+        "references": [
+          {
+            "previous_instruction": "0x3c552c",
+            "current_instruction": "0x3c5dfc",
+            "compared_bytes": 63
+          },
+          {
+            "previous_instruction": "0x3c6241",
+            "current_instruction": "0x3c6b11",
+            "compared_bytes": 62
+          }
+        ]
+      },
+      {
+        "name": "UI_TEXT_VTABLE_RVA",
+        "previous_rva": "0x1530678",
+        "current_rva": "0x1539b58",
+        "references": [
+          {
+            "previous_instruction": "0x31f9f0",
+            "current_instruction": "0x320290",
+            "compared_bytes": 61
+          },
+          {
+            "previous_instruction": "0x331e90",
+            "current_instruction": "0x331b40",
+            "compared_bytes": 62
+          }
+        ]
+      },
+      {
+        "name": "LABEL_GRAPHIC_VTABLE_RVA",
+        "previous_rva": "0x1530520",
+        "current_rva": "0x1539a30",
+        "references": [
+          {
+            "previous_instruction": "0x33206b",
+            "current_instruction": "0x331d1b",
+            "compared_bytes": 62
+          },
+          {
+            "previous_instruction": "0x3e29d7",
+            "current_instruction": "0x3e3587",
+            "compared_bytes": 64
+          }
+        ]
+      },
+      {
+        "name": "client_vtable_rva",
+        "previous_rva": "0x15367c0",
+        "current_rva": "0x153fd98",
+        "references": [
+          {
+            "previous_instruction": "0x36f7d8",
+            "current_instruction": "0x36f5b8",
+            "compared_bytes": 63
+          }
+        ]
+      },
+      {
+        "name": "player_actor_vtable_rva",
+        "previous_rva": "0x15367e0",
+        "current_rva": "0x153fde0",
+        "references": [
+          {
+            "previous_instruction": "0x36c28f",
+            "current_instruction": "0x36bf5f",
+            "compared_bytes": 59
+          },
+          {
+            "previous_instruction": "0x40cce0",
+            "current_instruction": "0x40dcd0",
+            "compared_bytes": 54
+          }
+        ]
+      },
+      {
+        "name": "npc_manager_vtable_rva",
+        "previous_rva": "0x153ae88",
+        "current_rva": "0x1544470",
+        "references": [
+          {
+            "previous_instruction": "0x26d34",
+            "current_instruction": "0x27004",
+            "compared_bytes": 58
+          },
+          {
+            "previous_instruction": "0x3f3f4a",
+            "current_instruction": "0x3f4bda",
+            "compared_bytes": 58
+          }
+        ]
+      },
+      {
+        "name": "npc_entity_vtable_rva",
+        "previous_rva": "0x15dc938",
+        "current_rva": "0x15e5fd8",
+        "references": [
+          {
+            "previous_instruction": "0xc50c7e",
+            "current_instruction": "0xc57c6e",
+            "compared_bytes": 64
+          }
+        ]
+      },
+      {
+        "name": "npc_animation_vtable_rva",
+        "previous_rva": "0x15dc740",
+        "current_rva": "0x15e5d80",
+        "references": [
+          {
+            "previous_instruction": "0xc3c422",
+            "current_instruction": "0xc43372",
+            "compared_bytes": 63
+          }
+        ]
+      },
+      {
+        "name": "PRIMARY_WALK_ACTION_RVA",
+        "previous_rva": "0x1721920",
+        "current_rva": "0x172b960",
+        "references": [
+          {
+            "previous_instruction": "0x391bbf",
+            "current_instruction": "0x3922df",
+            "compared_bytes": 55
+          },
+          {
+            "previous_instruction": "0x395430",
+            "current_instruction": "0x395b50",
+            "compared_bytes": 62
+          },
+          {
+            "previous_instruction": "0x396952",
+            "current_instruction": "0x397062",
+            "compared_bytes": 62
+          }
+        ]
+      }
+    ],
+    "module_guards": 28,
+    "callback_prefix_bytes": 96,
+    "ui_lookup_change": "Rejects negative IDs before the unchanged vector member loads",
+    "mappings": [
+      {
+        "previous": "0x356b0",
+        "current": "0x35a90"
+      },
+      {
+        "previous": "0x5a34e",
+        "current": "0x5a74e"
+      },
+      {
+        "previous": "0x320c00",
+        "current": "0x321510"
+      },
+      {
+        "previous": "0x320c04",
+        "current": "0x321514"
+      },
+      {
+        "previous": "0x320c17",
+        "current": "0x321527"
+      },
+      {
+        "previous": "0x320c1e",
+        "current": "0x32152e"
+      },
+      {
+        "previous": "0x320c2f",
+        "current": "0x32153f"
+      },
+      {
+        "previous": "0x320c50",
+        "current": "0x321560"
+      },
+      {
+        "previous": "0x320c9d",
+        "current": "0x3215ad"
+      },
+      {
+        "previous": "0x320cb2",
+        "current": "0x3215c2"
+      },
+      {
+        "previous": "0x320f75",
+        "current": "0x32191c"
+      },
+      {
+        "previous": "0x39024b",
+        "current": "0x39096b"
+      },
+      {
+        "previous": "0x39032b",
+        "current": "0x390a4b"
+      },
+      {
+        "previous": "0x391305",
+        "current": "0x391a25"
+      },
+      {
+        "previous": "0x391d3f",
+        "current": "0x39245f"
+      },
+      {
+        "previous": "0x391d52",
+        "current": "0x392472"
+      },
+      {
+        "previous": "0x3c7f90",
+        "current": "0x3c8b00"
+      },
+      {
+        "previous": "0x3ca949",
+        "current": "0x3cb4b9"
+      },
+      {
+        "previous": "0x3ca9a7",
+        "current": "0x3cb517"
+      },
+      {
+        "previous": "0x3fff66",
+        "current": "0x400e66"
+      },
+      {
+        "previous": "0x3fff90",
+        "current": "0x400e90"
+      },
+      {
+        "previous": "0x44b690",
+        "current": "0x44c530"
+      },
+      {
+        "previous": "0x466d60",
+        "current": "0x467c00"
+      },
+      {
+        "previous": "0x6ee1f0",
+        "current": "0x6ef510"
+      },
+      {
+        "previous": "0x71b590",
+        "current": "0x71cf60"
+      },
+      {
+        "previous": "0x72401e",
+        "current": "0x72619e"
+      },
+      {
+        "previous": "0xc08610",
+        "current": "0xc0f480"
+      },
+      {
+        "previous": "0xc08db0",
+        "current": "0xc0fc20"
+      },
+      {
+        "previous": "0xc219da",
+        "current": "0xc2884a"
+      },
+      {
+        "previous": "0xc36ea0",
+        "current": "0xc3dd10"
+      },
+      {
+        "previous": "0xc50b70",
+        "current": "0xc57b60"
+      },
+      {
+        "previous": "0xccf1e0",
+        "current": "0xcd6090"
+      },
+      {
+        "previous": "0xcd0870",
+        "current": "0xcd7720"
+      },
+      {
+        "previous": "0xcdc40f",
+        "current": "0xce32af"
+      },
+      {
+        "previous": "0x4819d0",
+        "current": "0x482870"
+      },
+      {
+        "previous": "0x481ac0",
+        "current": "0x482960"
+      },
+      {
+        "previous": "0x36960d",
+        "current": "0x3692ad"
+      },
+      {
+        "previous": "0x320d9e",
+        "current": "0x3216a8"
+      },
+      {
+        "previous": "0x392689",
+        "current": "0x392da9"
+      },
+      {
+        "previous": "0xc71060",
+        "current": "0xc78280"
+      },
+      {
+        "previous": "0xc42f80",
+        "current": "0x3f9a78"
+      },
+      {
+        "previous": "0x15364c8",
+        "current": "0x153faa0"
+      },
+      {
+        "previous": "0x1531208",
+        "current": "0x153a718"
+      },
+      {
+        "previous": "0x15de040",
+        "current": "0x15e7720"
+      },
+      {
+        "previous": "0x15382c8",
+        "current": "0x15418a8"
+      },
+      {
+        "previous": "0x15382e8",
+        "current": "0x15418c8"
+      },
+      {
+        "previous": "0x1530678",
+        "current": "0x1539b58"
+      },
+      {
+        "previous": "0x1530520",
+        "current": "0x1539a30"
+      },
+      {
+        "previous": "0x15367c0",
+        "current": "0x153fd98"
+      },
+      {
+        "previous": "0x15367e0",
+        "current": "0x153fde0"
+      },
+      {
+        "previous": "0x153ae88",
+        "current": "0x1544470"
+      },
+      {
+        "previous": "0x15dc938",
+        "current": "0x15e5fd8"
+      },
+      {
+        "previous": "0x15dc740",
+        "current": "0x15e5d80"
+      },
+      {
+        "previous": "0x1721920",
+        "current": "0x172b960"
+      },
+      {
+        "previous": "0x17345a8",
+        "current": "0x173e738"
+      }
+    ],
+    "live_validated": false
+  },
+  "hitsplat_wrapper_change": {
+    "original_wrapper_rva": "0xc42f80",
+    "new_inlined_member_loads_rva": "0x3f9a78",
+    "actor_members": [
+      "0x78",
+      "0xf18"
+    ],
+    "writer_rva": "0xcd7720",
+    "call_rva": "0x3f9a8d",
+    "verification": "The exact two member loads and relative call to the independently matched hitmark writer are checked by the candidate builder. The loaded profile pins the member-load bytes."
+  },
+  "live_read_only_check": {
+    "schema_version": 1,
+    "date": "2026-12-05",
+    "version": "952-4",
+    "pid": 65552,
+    "process_creation_time": 134409436969891596,
+    "samples": 201,
+    "same_process_lifetime": true,
+    "status_counts": {
+      "1": 201
+    },
+    "health_values": [
+      10400
+    ],
+    "max_health_values": [
+      10400
+    ],
+    "valid_player_tiles": 201,
+    "tile": [
+      3294,
+      10127,
+      0
+    ],
+    "valid_cameras": 201,
+    "npc_count_range": [
+      10,
+      10
+    ],
+    "received_tick_range": [
+      513,
+      517
+    ],
+    "action_labels": [
+      {
+        "display_bar": 1,
+        "slot": 1,
+        "name": "Greater Fury",
+        "key": "1",
+        "virtual_key": 49,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 1,
+        "slot": 2,
+        "name": "Adaptive Strike",
+        "key": "2",
+        "virtual_key": 50,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 1,
+        "slot": 3,
+        "name": "Rend",
+        "key": "3",
+        "virtual_key": 51,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 1,
+        "slot": 4,
+        "name": "Dismember",
+        "key": "4",
+        "virtual_key": 52,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 1,
+        "slot": 5,
+        "name": "Chaos Roar",
+        "key": "5",
+        "virtual_key": 53,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 1,
+        "slot": 6,
+        "name": "BasicAttack",
+        "key": "Q",
+        "virtual_key": 81,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 1,
+        "slot": 7,
+        "name": "Greater Flurry",
+        "key": "W",
+        "virtual_key": 87,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 1,
+        "slot": 8,
+        "name": "Hurricane",
+        "key": "E",
+        "virtual_key": 69,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 1,
+        "slot": 9,
+        "name": "Assault",
+        "key": "R",
+        "virtual_key": 82,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 1,
+        "slot": 10,
+        "name": "Overpower",
+        "key": "T",
+        "virtual_key": 84,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 1,
+        "slot": 11,
+        "name": "Meteor Strike",
+        "key": "D",
+        "virtual_key": 68,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 1,
+        "slot": 12,
+        "name": "Berserk",
+        "key": "F",
+        "virtual_key": 70,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 1,
+        "slot": 13,
+        "name": "Greater Barge",
+        "key": "G",
+        "virtual_key": 71,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 1,
+        "slot": 14,
+        "name": "Punish",
+        "key": "H",
+        "virtual_key": 72,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 2,
+        "slot": 1,
+        "name": "Deflect Magic",
+        "key": "c-F1",
+        "virtual_key": 112,
+        "modifiers": 1,
+        "item_id": -1
+      },
+      {
+        "display_bar": 2,
+        "slot": 2,
+        "name": "Deflect Ranged",
+        "key": "c-F2",
+        "virtual_key": 113,
+        "modifiers": 1,
+        "item_id": -1
+      },
+      {
+        "display_bar": 2,
+        "slot": 3,
+        "name": "Soul Split",
+        "key": "c-F3",
+        "virtual_key": 114,
+        "modifiers": 1,
+        "item_id": -1
+      },
+      {
+        "display_bar": 2,
+        "slot": 4,
+        "name": "Deflect Melee",
+        "key": "c-F4",
+        "virtual_key": 115,
+        "modifiers": 1,
+        "item_id": -1
+      },
+      {
+        "display_bar": 2,
+        "slot": 5,
+        "name": "Surge",
+        "key": "V",
+        "virtual_key": 86,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 2,
+        "slot": 6,
+        "name": "Dive",
+        "key": "s-V",
+        "virtual_key": 86,
+        "modifiers": 2,
+        "item_id": -1
+      },
+      {
+        "display_bar": 2,
+        "slot": 7,
+        "name": "Darkness",
+        "key": "M",
+        "virtual_key": 77,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 2,
+        "slot": 8,
+        "name": "Adrenaline renewal",
+        "key": "PgDn",
+        "virtual_key": 34,
+        "modifiers": 0,
+        "item_id": 49079
+      },
+      {
+        "display_bar": 2,
+        "slot": 10,
+        "name": "Augmented Deathdealer robe bottom",
+        "key": "s-F",
+        "virtual_key": 70,
+        "modifiers": 2,
+        "item_id": 55477
+      },
+      {
+        "display_bar": 2,
+        "slot": 11,
+        "name": "Elder overload potion",
+        "key": "c-R",
+        "virtual_key": 82,
+        "modifiers": 1,
+        "item_id": 49039
+      },
+      {
+        "display_bar": 2,
+        "slot": 12,
+        "name": "Escape",
+        "key": "a-V",
+        "virtual_key": 86,
+        "modifiers": 4,
+        "item_id": -1
+      },
+      {
+        "display_bar": 2,
+        "slot": 13,
+        "name": "Ring of death",
+        "key": "N",
+        "virtual_key": 78,
+        "modifiers": 0,
+        "item_id": 31871
+      },
+      {
+        "display_bar": 3,
+        "slot": 1,
+        "name": "Resonance",
+        "key": "a-Q",
+        "virtual_key": 81,
+        "modifiers": 4,
+        "item_id": -1
+      },
+      {
+        "display_bar": 3,
+        "slot": 2,
+        "name": "Preparation",
+        "key": "a-W",
+        "virtual_key": 87,
+        "modifiers": 4,
+        "item_id": -1
+      },
+      {
+        "display_bar": 3,
+        "slot": 3,
+        "name": "Reflect",
+        "key": "a-E",
+        "virtual_key": 69,
+        "modifiers": 4,
+        "item_id": -1
+      },
+      {
+        "display_bar": 3,
+        "slot": 4,
+        "name": "Revenge",
+        "key": "a-R",
+        "virtual_key": 82,
+        "modifiers": 4,
+        "item_id": -1
+      },
+      {
+        "display_bar": 3,
+        "slot": 5,
+        "name": "Freedom",
+        "key": "a-A",
+        "virtual_key": 65,
+        "modifiers": 4,
+        "item_id": -1
+      },
+      {
+        "display_bar": 3,
+        "slot": 6,
+        "name": "Anticipation",
+        "key": "a-S",
+        "virtual_key": 83,
+        "modifiers": 4,
+        "item_id": -1
+      },
+      {
+        "display_bar": 3,
+        "slot": 7,
+        "name": "Augmented Dark Shard of Leng",
+        "key": "Ins",
+        "virtual_key": 45,
+        "modifiers": 0,
+        "item_id": 52061
+      },
+      {
+        "display_bar": 3,
+        "slot": 8,
+        "name": "Barricade",
+        "key": "a-D",
+        "virtual_key": 68,
+        "modifiers": 4,
+        "item_id": -1
+      },
+      {
+        "display_bar": 3,
+        "slot": 9,
+        "name": "Devotion",
+        "key": "a-G",
+        "virtual_key": 71,
+        "modifiers": 4,
+        "item_id": -1
+      },
+      {
+        "display_bar": 3,
+        "slot": 10,
+        "name": "Debilitate",
+        "key": "a-F",
+        "virtual_key": 70,
+        "modifiers": 4,
+        "item_id": -1
+      },
+      {
+        "display_bar": 3,
+        "slot": 11,
+        "name": "Reprisal",
+        "key": "a-Z",
+        "virtual_key": 90,
+        "modifiers": 4,
+        "item_id": -1
+      },
+      {
+        "display_bar": 3,
+        "slot": 12,
+        "name": "Augmented divine spirit shield",
+        "key": "c-O",
+        "virtual_key": 79,
+        "modifiers": 1,
+        "item_id": 36449
+      },
+      {
+        "display_bar": 3,
+        "slot": 13,
+        "name": "Augmented Ek-ZekKil",
+        "key": "PgUp",
+        "virtual_key": 33,
+        "modifiers": 0,
+        "item_id": 52543
+      },
+      {
+        "display_bar": 4,
+        "slot": 1,
+        "name": "Am-hej",
+        "key": "0",
+        "virtual_key": 48,
+        "modifiers": 0,
+        "item_id": 59928
+      },
+      {
+        "display_bar": 4,
+        "slot": 3,
+        "name": "Weapon Special Attack",
+        "key": "=",
+        "virtual_key": 187,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 4,
+        "slot": 4,
+        "name": "Weapon Poison+++",
+        "key": "I",
+        "virtual_key": 73,
+        "modifiers": 0,
+        "item_id": 49121
+      },
+      {
+        "display_bar": 4,
+        "slot": 6,
+        "name": "Disruption Shield",
+        "key": "a-K",
+        "virtual_key": 75,
+        "modifiers": 4,
+        "item_id": -1
+      },
+      {
+        "display_bar": 4,
+        "slot": 9,
+        "name": "Essence of Finality amulet (or)(red)",
+        "key": "7",
+        "virtual_key": 55,
+        "modifiers": 0,
+        "item_id": 51065
+      },
+      {
+        "display_bar": 4,
+        "slot": 10,
+        "name": "Essence of Finality",
+        "key": "6",
+        "virtual_key": 54,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 4,
+        "slot": 11,
+        "name": "Divert",
+        "key": "B",
+        "virtual_key": 66,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 4,
+        "slot": 13,
+        "name": "Spellbook Swap (Lunar)",
+        "key": "a-L",
+        "virtual_key": 76,
+        "modifiers": 4,
+        "item_id": -1
+      },
+      {
+        "display_bar": 4,
+        "slot": 14,
+        "name": "Vengeance",
+        "key": "a-J",
+        "virtual_key": 74,
+        "modifiers": 4,
+        "item_id": -1
+      },
+      {
+        "display_bar": 5,
+        "slot": 1,
+        "name": "Erethdor's grimoire",
+        "key": "9",
+        "virtual_key": 57,
+        "modifiers": 0,
+        "item_id": 42787
+      },
+      {
+        "display_bar": 5,
+        "slot": 2,
+        "name": "Quick-prayers 1",
+        "key": "c-F",
+        "virtual_key": 70,
+        "modifiers": 1,
+        "item_id": -1
+      },
+      {
+        "display_bar": 5,
+        "slot": 3,
+        "name": "Eat Food",
+        "key": "Y",
+        "virtual_key": 89,
+        "modifiers": 0,
+        "item_id": -1
+      },
+      {
+        "display_bar": 5,
+        "slot": 4,
+        "name": "Saradomin brew",
+        "key": "X",
+        "virtual_key": 88,
+        "modifiers": 0,
+        "item_id": 23351
+      },
+      {
+        "display_bar": 5,
+        "slot": 5,
+        "name": "Spiritual prayer potion",
+        "key": "C",
+        "virtual_key": 67,
+        "modifiers": 0,
+        "item_id": 49027
+      },
+      {
+        "display_bar": 5,
+        "slot": 6,
+        "name": "Vulnerability bomb",
+        "key": "S",
+        "virtual_key": 83,
+        "modifiers": 0,
+        "item_id": 48951
+      },
+      {
+        "display_bar": 5,
+        "slot": 7,
+        "name": "Natural Instinct",
+        "key": "c-Q",
+        "virtual_key": 81,
+        "modifiers": 1,
+        "item_id": -1
+      },
+      {
+        "display_bar": 5,
+        "slot": 14,
+        "name": "Shatter",
+        "key": "c-W",
+        "virtual_key": 87,
+        "modifiers": 1,
+        "item_id": -1
+      }
+    ],
+    "automatic_input_sent": false,
+    "combat_validation": false
+  },
+  "configured_curses": [
+    {
+      "display_bar": 2,
+      "slot": 1,
+      "name": "Deflect Magic",
+      "key": "c-F1",
+      "virtual_key": 112,
+      "modifiers": 1,
+      "item_id": -1
+    },
+    {
+      "display_bar": 2,
+      "slot": 2,
+      "name": "Deflect Ranged",
+      "key": "c-F2",
+      "virtual_key": 113,
+      "modifiers": 1,
+      "item_id": -1
+    },
+    {
+      "display_bar": 2,
+      "slot": 3,
+      "name": "Soul Split",
+      "key": "c-F3",
+      "virtual_key": 114,
+      "modifiers": 1,
+      "item_id": -1
+    },
+    {
+      "display_bar": 2,
+      "slot": 4,
+      "name": "Deflect Melee",
+      "key": "c-F4",
+      "virtual_key": 115,
+      "modifiers": 1,
+      "item_id": -1
+    }
+  ],
+  "checks": {
+    "ctest_targets_passed": 16,
+    "python_tests_passed": 612,
+    "native_lifecycle": "Both update profiles reject changed loaded guards, original vtables and cached lobby statistics.",
+    "effect_calibration": "Both acquisition updates keep overload and weapon/EoF effect endpoints raw and unknown."
+  },
+  "limitations": [
+    "Read-only check at Wars Retreat, outside combat. No game inputs were issued.",
+    "Static layout matches and plausible live values do not verify Telos attack identities, phase/enrage semantics, prayer-check timing or ability outcomes on this executable.",
+    "No automatic combat permission is inherited. The practice runner still rejects this profile before creating live key controls.",
+    "Repeated action-ID application stamps, scene hazards, cleanse text and final phase-5 coverage remain unfinished for the new build.",
+    "The live check is short and stationary; it is not a throughput guarantee or a movement/hitmark attribution calibration."
+  ],
+  "profile_digest_scope": "UTF-8 repository text with LF newlines"
+}

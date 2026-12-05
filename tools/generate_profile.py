@@ -15,6 +15,7 @@ Usage::
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 
 HEADER_NAME = "profile_generated.h"
@@ -198,7 +199,15 @@ def compatibility_addresses(compatibility):
     return addresses
 
 
-def generate_header(primary_bytes, primary, compatibility, updated):
+def update_identifier(profile):
+    """Return a stable C identifier only for an explicitly numbered update version."""
+    version = profile["version"]
+    if not re.fullmatch(r"[0-9]+-[0-9]+", version):
+        raise ValueError("Invalid additional profile version")
+    return version.replace("-", "_")
+
+
+def generate_header(primary_bytes, primary, compatibility, updated, additional=()):
     compatibility_version = compatibility["version"]
     lines = [
         GENERATED_NOTICE,
@@ -222,8 +231,17 @@ def generate_header(primary_bytes, primary, compatibility, updated):
         define("PROFILE_UPDATED_VERSION", c_string(updated["version"])),
         define("PROFILE_UPDATED_SHA256", c_string(updated["sha256"])),
         "",
-        "/* Structure layout shared by the profiles. */",
     ]
+    for profile in additional:
+        prefix = "PROFILE_" + update_identifier(profile)
+        lines.extend(
+            (
+                define(prefix + "_VERSION", c_string(profile["version"])),
+                define(prefix + "_SHA256", c_string(profile["sha256"])),
+                "",
+            )
+        )
+    lines.append("/* Structure layout shared by the profiles. */")
     lines.extend(define_number(name, lookup(primary, path)) for name, path in LAYOUT_CONSTANTS)
     lines.extend(("", "/* Player tile layout of the Compatibility Mode executable. */"))
     position = compatibility["player_position"]
@@ -245,7 +263,9 @@ def signature_table(name, profile):
     return lines
 
 
-def profile_table(name, prefix, signatures, addresses, has_position, *, updated=False):
+def profile_table(
+    name, prefix, signatures, addresses, has_position, *, updated=False, mapping_prefix="updated"
+):
     short_version = f"{prefix}_SHORT_VERSION" if has_position else f"{prefix}_VERSION"
     lines = [
         f"const client_profile {name} = {{",
@@ -260,19 +280,19 @@ def profile_table(name, prefix, signatures, addresses, has_position, *, updated=
     if updated:
         lines.extend(
             (
-                "    .code_overrides = updated_code_overrides,",
-                "    .code_override_count = sizeof updated_code_overrides / sizeof updated_code_overrides[0],",
-                "    .rva_relocations = updated_rva_relocations,",
-                "    .rva_relocation_count = sizeof updated_rva_relocations / sizeof updated_rva_relocations[0],",
+                f"    .code_overrides = {mapping_prefix}_code_overrides,",
+                f"    .code_override_count = sizeof {mapping_prefix}_code_overrides / sizeof {mapping_prefix}_code_overrides[0],",
+                f"    .rva_relocations = {mapping_prefix}_rva_relocations,",
+                f"    .rva_relocation_count = sizeof {mapping_prefix}_rva_relocations / sizeof {mapping_prefix}_rva_relocations[0],",
             )
         )
     lines.append("};")
     return lines
 
 
-def updated_mappings(updated):
+def updated_mappings(updated, prefix="updated"):
     """Emit exact old/new guard pairs and independently relocated static objects."""
-    lines = ["static const profile_code_override updated_code_overrides[] = {"]
+    lines = [f"static const profile_code_override {prefix}_code_overrides[] = {{"]
     for mapping in updated["code_guard_overrides"]:
         lines.append("    {")
         for name in ("previous", "current"):
@@ -285,7 +305,7 @@ def updated_mappings(updated):
                 f"        {{{parse_number(row['rva']):#x}u, {len(pattern)}u, {{{encoded}}}}},"
             )
         lines.append("    },")
-    lines.extend(("};", "", "static const profile_rva_mapping updated_rva_relocations[] = {"))
+    lines.extend(("};", "", f"static const profile_rva_mapping {prefix}_rva_relocations[] = {{"))
     lines.extend(
         f"    {{{parse_number(row['previous']):#x}u, {parse_number(row['current']):#x}u}},"
         for row in updated["rva_relocations"]
@@ -294,7 +314,7 @@ def updated_mappings(updated):
     return lines
 
 
-def generate_source(primary, compatibility, updated):
+def generate_source(primary, compatibility, updated, additional=()):
     variable_ids = ", ".join(f"{primary['variables'][name]}u" for name in PLAYER_VARIABLES)
     lines = [GENERATED_NOTICE, '#include "profile.h"', ""]
     lines.extend(signature_table("primary_signatures", primary))
@@ -304,6 +324,11 @@ def generate_source(primary, compatibility, updated):
     lines.extend(signature_table("updated_signatures", updated))
     lines.append("")
     lines.extend(updated_mappings(updated))
+    for profile in additional:
+        prefix = "update_" + update_identifier(profile)
+        lines.extend(signature_table(prefix + "_signatures", profile))
+        lines.append("")
+        lines.extend(updated_mappings(profile, prefix))
     lines.extend(
         ("", f"const uint32_t profile_variable_ids[RS3_VARIABLE_COUNT] = {{{variable_ids}}};", "")
     )
@@ -338,17 +363,42 @@ def generate_source(primary, compatibility, updated):
         )
     )
     lines.append("")
+    for profile in additional:
+        identifier = update_identifier(profile)
+        prefix = "update_" + identifier
+        lines.extend(
+            profile_table(
+                "profile_" + identifier,
+                "PROFILE_" + identifier,
+                prefix + "_signatures",
+                primary_addresses(profile),
+                has_position=False,
+                updated=True,
+                mapping_prefix=prefix,
+            )
+        )
+        lines.append("")
     return "\n".join(lines)
 
 
-def generate(primary_bytes, compatibility_bytes, updated_bytes):
+def generate(primary_bytes, compatibility_bytes, updated_bytes, *additional_bytes):
     """Return (header text, source text) for the pinned profile documents."""
     primary = json.loads(primary_bytes)
     compatibility = json.loads(compatibility_bytes)
     updated = json.loads(updated_bytes)
+    additional = [json.loads(data) for data in additional_bytes]
     validate_profiles(primary, compatibility, updated)
-    header = generate_header(primary_bytes, primary, compatibility, updated)
-    source = generate_source(primary, compatibility, updated)
+    identities = [primary["sha256"], compatibility["sha256"], updated["sha256"]]
+    versions = {primary["version"], compatibility["version"], updated["version"]}
+    for profile in additional:
+        validate_profiles(primary, compatibility, profile)
+        update_identifier(profile)
+        if profile["sha256"] in identities or profile["version"] in versions:
+            raise ValueError("Duplicate additional profile identity")
+        identities.append(profile["sha256"])
+        versions.add(profile["version"])
+    header = generate_header(primary_bytes, primary, compatibility, updated, additional)
+    source = generate_source(primary, compatibility, updated, additional)
     return header, source
 
 
@@ -358,11 +408,13 @@ def main():
     parser.add_argument("compatibility_profile", type=Path, help="profiles/profile_6ada3f59.json")
     parser.add_argument("updated_profile", type=Path, help="profiles/profile_951_4.json")
     parser.add_argument("output_directory", type=Path, help="Generated-sources directory")
+    parser.add_argument("--additional-profile", type=Path, action="append", default=[])
     arguments = parser.parse_args()
     header, source = generate(
         arguments.primary_profile.read_bytes(),
         arguments.compatibility_profile.read_bytes(),
         arguments.updated_profile.read_bytes(),
+        *(path.read_bytes() for path in arguments.additional_profile),
     )
     arguments.output_directory.mkdir(parents=True, exist_ok=True)
     (arguments.output_directory / HEADER_NAME).write_bytes(header.encode("ascii"))

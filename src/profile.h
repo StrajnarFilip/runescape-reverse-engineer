@@ -67,11 +67,16 @@ extern const client_profile profile_primary;
 extern const client_profile profile_compatibility;
 /** 951-4 acquisition profile; original-profile combat calibration is not inherited. */
 extern const client_profile profile_updated;
+/** 952-4 acquisition profile; combat semantics require separate live evidence. */
+extern const client_profile profile_952_4;
 /** Variable IDs in enum rs3_variable order. */
 extern const uint32_t profile_variable_ids[RS3_VARIABLE_COUNT];
 
 /** Whether original-family acquisition layouts have been independently mapped for this profile. */
 int profile_uses_primary_layout(const client_profile *profile);
+
+/** Whether this acquisition update uses independent guards and no inherited effect calibration. */
+int profile_has_independent_guards(const client_profile *profile);
 
 /** Resolve an original-family static RVA, returning zero for an unmapped update address. */
 uint32_t profile_resolve_rva(const client_profile *profile, uint32_t original_rva);

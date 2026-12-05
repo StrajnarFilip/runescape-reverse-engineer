@@ -92,11 +92,12 @@ Module              Responsibility
 =================== =========================================================
 
 ``tools/generate_profile.py`` turns ``profiles/profile_951_3.json``,
-``profiles/profile_6ada3f59.json`` and ``profiles/profile_951_4.json``
+``profiles/profile_6ada3f59.json``, ``profiles/profile_951_4.json`` and the additional
+``profiles/profile_952_4.json``
 into ``build/generated/profile_generated.h``
 (``LAYOUT_*``, ``POSITION_*`` and ``PROFILE_*`` macros) and
 ``build/generated/profile_generated.c`` (the ``client_profile`` tables).
-``src/profile.c`` resolves reviewed 951-4 data relocations and exact old/new
+``src/profile.c`` resolves reviewed update data relocations and exact old/new
 instruction guards. Unmapped update addresses fail closed. Module layout
 support does not transfer combat calibration; see `Client profiles <client-profiles.rst>`_.
 
@@ -147,7 +148,8 @@ porting report is ``docs/validation/client-profile-951-4-porting.json``. It
 retains the initial unsupported preflight and subsequent read-only acquisition
 checks. ``work/compare_client_code.py`` masks address-dependent instruction
 operands while retaining member offsets. ``work/build_profile_951_4_candidate.py``
-reproduces the reviewed profile from two hash-pinned local PE files. Its output
+reproduces reviewed 951-4/952-4 profiles from two hash-pinned local PE files
+(``--version`` selects the update). Its output
 does not grant combat input permission. The Ghidra ``ExportOriginalFile`` script
 can recover a locally imported PE for comparison; its output stays ignored.
 

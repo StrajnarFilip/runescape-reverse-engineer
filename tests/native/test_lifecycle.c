@@ -190,20 +190,20 @@ static void compatibility_profile_reports_the_player_tile(void)
     fixture_destroy(test_fixture);
 }
 
-static void updated_profile_rejects_changed_guards_and_original_vtables(void)
+static void check_update_guards_and_lobby(const client_profile *profile)
 {
-    fixture *test_fixture = fixture_create_for_profile(&profile_updated);
+    fixture *test_fixture = fixture_create_for_profile(profile);
     rs3_context *context = test_fixture->context;
-    add_signatures(test_fixture, &profile_updated);
-    assert(process_select_profile(context, PROFILE_UPDATED_SHA256));
-    assert(context->target.profile == &profile_updated);
+    add_signatures(test_fixture, profile);
+    assert(process_select_profile(context, profile->sha256));
+    assert(context->target.profile == profile);
     assert(fixture_decode(test_fixture));
     assert(test_fixture->snapshot->player.raw_variables[RS3_HEALTH] == 8700);
     assert(test_fixture->snapshot->npcs[0].health_current == 326);
-    assert(profile_resolve_rva(&profile_updated, 0xdeadbeefu) == 0);
-    for (size_t index = 0; index < profile_updated.code_override_count; index++)
+    assert(profile_resolve_rva(profile, 0xdeadbeefu) == 0);
+    for (size_t index = 0; index < profile->code_override_count; index++)
     {
-        const profile_code_override *guard = &profile_updated.code_overrides[index];
+        const profile_code_override *guard = &profile->code_overrides[index];
         assert(profile_code_matches(context, guard->previous.rva, guard->previous.bytes,
                                     guard->previous.length));
         unsigned char incorrect[64];
@@ -216,16 +216,15 @@ static void updated_profile_rejects_changed_guards_and_original_vtables(void)
         *loaded ^= 1;
         assert(!profile_code_matches(context, guard->previous.rva, guard->previous.bytes,
                                      guard->previous.length));
-        assert(!process_select_profile(context, PROFILE_UPDATED_SHA256));
+        assert(!process_select_profile(context, profile->sha256));
         *loaded ^= 1;
-        assert(process_select_profile(context, PROFILE_UPDATED_SHA256));
+        assert(process_select_profile(context, profile->sha256));
     }
     fixture_put_u64(test_fixture, FIXTURE_CLIENT,
                     FIXTURE_MODULE_BASE + profile_primary.client_vtable_rva);
     assert(!fixture_decode(test_fixture));
     assert(context->failure_reason == RS3_UNSUPPORTED_CLIENT);
-    fixture_put_u64(test_fixture, FIXTURE_CLIENT,
-                    FIXTURE_MODULE_BASE + profile_updated.client_vtable_rva);
+    fixture_put_u64(test_fixture, FIXTURE_CLIENT, FIXTURE_MODULE_BASE + profile->client_vtable_rva);
     /* A lobby may retain old variables; none are published as a live frame. */
     attach_to_current_process(test_fixture, PROCESS_QUERY_INFORMATION | PROCESS_VM_READ);
     fixture_put_u32(test_fixture, FIXTURE_WORLD + LAYOUT_GAME_STATE_OFFSET, 20);
@@ -237,12 +236,18 @@ static void updated_profile_rejects_changed_guards_and_original_vtables(void)
     fixture_destroy(test_fixture);
 }
 
+static void updated_profiles_reject_changed_guards_and_original_vtables(void)
+{
+    check_update_guards_and_lobby(&profile_updated);
+    check_update_guards_and_lobby(&profile_952_4);
+}
+
 int main(void)
 {
     RUN_TEST(failed_sample_clears_every_field);
     RUN_TEST(worker_and_synchronous_sampling_are_exclusive);
     RUN_TEST(compatibility_profile_reports_the_player_tile);
-    RUN_TEST(updated_profile_rejects_changed_guards_and_original_vtables);
+    RUN_TEST(updated_profiles_reject_changed_guards_and_original_vtables);
     puts("PASS: lifecycle tests");
     return 0;
 }

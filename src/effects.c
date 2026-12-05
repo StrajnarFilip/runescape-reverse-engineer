@@ -173,7 +173,7 @@ void effects_stage(rs3_context *context, rs3_snapshot *snapshot, uint64_t player
         rs3_effect *effect = &snapshot->effects[expiry_validated[index] - 1];
         int special_effect = effect->effect_id == RS3_EFFECT_IGNEOUS_SHOWDOWN_COOLDOWN ||
                              effect->effect_id == RS3_EFFECT_DRAGON_SCIMITAR;
-        if (context->target.profile == &profile_updated ||
+        if (profile_has_independent_guards(context->target.profile) ||
             (special_effect && context->target.profile != &profile_primary))
         {
             continue;

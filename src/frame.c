@@ -47,7 +47,7 @@ static int decode_player(rs3_context *context, rs3_snapshot *snapshot, frame_con
     {
         return context_fail(context, RS3_READ_FAILED, "Client clock unavailable");
     }
-    if (context->target.profile == &profile_updated)
+    if (profile_has_independent_guards(context->target.profile))
     {
         int32_t scene_state = 0;
         if (!memory_read(context, contexts->world_state + LAYOUT_GAME_STATE_OFFSET, &scene_state,
@@ -89,7 +89,7 @@ static int contexts_unchanged(rs3_context *context, const frame_contexts *contex
     {
         return 0;
     }
-    if (context->target.profile == &profile_updated)
+    if (profile_has_independent_guards(context->target.profile))
     {
         int32_t scene_state = 0;
         if (!memory_read(context, contexts->world_state + LAYOUT_GAME_STATE_OFFSET, &scene_state,
