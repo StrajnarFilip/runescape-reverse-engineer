@@ -18,6 +18,14 @@ client overhead transitions. Both healing and protection transitions are also
 covered by deterministic replay tests. The requested Telos range is 300%-4000%
 enrage; other phases and higher enrages still need calibration.
 
+On 2026-12-12, the hash-pinned 952-5 client independently acknowledged all four
+current Ctrl+F1/F2/F3/F4 curse bindings outside combat. The continuous capture
+ended after Ranged; separate native samples confirmed Soul Split and the final
+Melee state. This verifies activation, without measuring input latency, server
+protection deadlines or Soul Split healing. Prayer was subsequently restored
+to 990 at the Altar of War, with all overheads off. See
+``validation/prayer-baseline-952-5.json``. The full-fight input gate is unchanged.
+
 Layout follows the current repository:
 
 * ``src/prayer.c``: deterministic C policy, with no memory access or input.

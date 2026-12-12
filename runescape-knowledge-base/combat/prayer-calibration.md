@@ -1,5 +1,30 @@
 # Soul Split and protection calibration
 
+## 952-5 curse activation (2026-12-12)
+
+**Observed, outside combat:** on the hash-pinned 952-5 client, fresh native UI
+labels mapped Ctrl+F1/F2/F3/F4 to Magic/Ranged/Soul Split/Melee. Each issued chord
+was followed by its matching C overhead state: curse variable 3275 held 128,
+256, 262144 and 512 respectively. HP stayed at 10,400. The initial absent sparse
+curse entry correctly remained unknown until activation populated it.
+
+The continuous second capture contains Melee, Magic and Ranged. It ended before
+Soul Split and the final Melee check; those two have separate native observations.
+Exact input times were not instrumented. These checks establish activation,
+not combat latency, server protection deadlines or attributable Soul Split healing.
+No fight or automatic flicker ran. Prayer later drained while left active during
+analysis; the Altar of War restored it to 990, with all overheads then off.
+[Compact evidence](../../docs/validation/prayer-baseline-952-5.json)
+
+A subsequent read-only, 40-frame readiness inspection found fresh resources,
+pose, target, inventory/equipment, action-bar data and loss-free queue status in
+every frame. The received ordinal became available after warm-up in 35 frames.
+Idle GCD state was `not_set`; effect semantics and complete castability remain
+unvalidated. Telos-specific fields were unobserved at War's Retreat, which does
+not itself establish that their acquisition is missing. The combined full-fight
+controller still refuses combat input on this build.
+[Readiness report](../../docs/validation/telos-ladder-readiness-952-5.json)
+
 ## 952-4 repeated-action acquisition (2026-12-05)
 
 **Static finding:** the hash-pinned 952-4 actor embeds its animation component

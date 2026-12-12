@@ -1,0 +1,216 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-12",
+  "status": "outside_combat_activation_observed_timing_unvalidated",
+  "client_version": "952-5",
+  "executable_sha256": "8e09772dd20f3526b7c58775a8b32363064a28200c319ba82dae4222b33e3b2d",
+  "pid": 24280,
+  "process_creation_time": 134415493984578064,
+  "window_handle": 460410,
+  "context": {
+    "location": "Wars Retreat",
+    "scene": 30,
+    "enrage": null,
+    "phase": null,
+    "fight_started": false,
+    "automatic_flicker_enabled": false,
+    "input_source": "Computer Use Sky key chords; current native UI labels checked before each request",
+    "acquisition_source": "hash- and signature-guarded C DLL through Reader"
+  },
+  "initial_baseline_capture": {
+    "local_file": "prayer-952-5-baseline.jsonl",
+    "retained_rows": 38,
+    "first_sample_sequence": 1,
+    "last_sample_sequence": 2978,
+    "first_observed_ns": 18343771998200,
+    "last_observed_ns": 18373563158500,
+    "transitions": [
+      {
+        "observed_ns": 18343771998200,
+        "sample_sequence": 1,
+        "active_prayer_id": 0,
+        "curses_raw": 0,
+        "raw_valid_mask": 1,
+        "known_mask": 0,
+        "active_mask": 0
+      },
+      {
+        "observed_ns": 18362752981900,
+        "sample_sequence": 1897,
+        "active_prayer_id": 2,
+        "curses_raw": 512,
+        "raw_valid_mask": 11,
+        "known_mask": 60,
+        "active_mask": 4
+      }
+    ]
+  },
+  "partial_four_curse_capture": {
+    "local_file": "prayer-952-5-four-curses.jsonl",
+    "retained_rows": 151,
+    "first_sample_sequence": 1,
+    "last_sample_sequence": 8958,
+    "first_observed_ns": 18523396785500,
+    "last_observed_ns": 18612989875000,
+    "transitions": [
+      {
+        "observed_ns": 18523396785500,
+        "sample_sequence": 1,
+        "active_prayer_id": 2,
+        "curses_raw": 512,
+        "raw_valid_mask": 11,
+        "known_mask": 60,
+        "active_mask": 4
+      },
+      {
+        "observed_ns": 18562588100600,
+        "sample_sequence": 3918,
+        "active_prayer_id": 3,
+        "curses_raw": 128,
+        "raw_valid_mask": 11,
+        "known_mask": 60,
+        "active_mask": 8
+      },
+      {
+        "observed_ns": 18603978236400,
+        "sample_sequence": 8057,
+        "active_prayer_id": 4,
+        "curses_raw": 256,
+        "raw_valid_mask": 11,
+        "known_mask": 60,
+        "active_mask": 16
+      }
+    ]
+  },
+  "capture_scope_note": "The 90-second continuous capture ended after Ranged. Soul Split and the final Melee state were verified by later individual C samples, not by that continuous stream.",
+  "key_observations": [
+    {
+      "requested_chord": "Ctrl+F1",
+      "fresh_native_role_label": "Deflect Magic",
+      "display_bar": 2,
+      "display_slot": 1,
+      "requested_prayer": "magic",
+      "native_observation": {
+        "check": "after_ctrl_f1",
+        "observed_ns": 18573162621300,
+        "pid": 24280,
+        "process_creation_time": 134415493984578064,
+        "active_prayer_id": 3,
+        "known_mask": 60,
+        "active_mask": 8,
+        "curses_raw": 128,
+        "raw_valid_mask": 11
+      },
+      "outcome": "requested_overhead_observed",
+      "input_timestamp_instrumented": false
+    },
+    {
+      "requested_chord": "Ctrl+F2",
+      "fresh_native_role_label": "Deflect Ranged",
+      "display_bar": 2,
+      "display_slot": 2,
+      "requested_prayer": "ranged",
+      "native_observation": {
+        "check": "after_ctrl_f2",
+        "observed_ns": 18612981925200,
+        "pid": 24280,
+        "process_creation_time": 134415493984578064,
+        "active_prayer_id": 4,
+        "known_mask": 60,
+        "active_mask": 16,
+        "curses_raw": 256,
+        "raw_valid_mask": 11
+      },
+      "outcome": "requested_overhead_observed",
+      "input_timestamp_instrumented": false
+    },
+    {
+      "requested_chord": "Ctrl+F3",
+      "fresh_native_role_label": "Soul Split",
+      "display_bar": 2,
+      "display_slot": 3,
+      "requested_prayer": "soul_split",
+      "native_observation": {
+        "check": "after_ctrl_f3",
+        "observed_ns": 18634339511100,
+        "pid": 24280,
+        "process_creation_time": 134415493984578064,
+        "active_prayer_id": 5,
+        "known_mask": 60,
+        "active_mask": 32,
+        "curses_raw": 262144,
+        "raw_valid_mask": 11
+      },
+      "outcome": "requested_overhead_observed",
+      "input_timestamp_instrumented": false
+    },
+    {
+      "requested_chord": "Ctrl+F4",
+      "fresh_native_role_label": "Deflect Melee",
+      "display_bar": 2,
+      "display_slot": 4,
+      "requested_prayer": "melee",
+      "native_observation": {
+        "check": "after_ctrl_f4_restored",
+        "observed_ns": 18657973242900,
+        "pid": 24280,
+        "process_creation_time": 134415493984578064,
+        "active_prayer_id": 2,
+        "known_mask": 60,
+        "active_mask": 4,
+        "curses_raw": 512,
+        "raw_valid_mask": 11,
+        "hp": 10400,
+        "prayer_packed": 6524408
+      },
+      "outcome": "requested_overhead_observed",
+      "input_timestamp_instrumented": false
+    }
+  ],
+  "recovery": {
+    "reason": "Prayer drained to zero while an overhead was left active outside combat during analysis. No potion was consumed.",
+    "interaction": "Pray Altar of War, identified in a fresh right-click menu",
+    "native_observation": {
+      "pid": 24280,
+      "process_creation_time": 134415493984578064,
+      "observed_ns": 19041978779100,
+      "scene": 30,
+      "active_prayer_id": 1,
+      "known_mask": 124,
+      "active_mask": 0,
+      "curses_raw": 0,
+      "raw_valid_mask": 15,
+      "hp": 10400,
+      "prayer_packed": 6530732,
+      "prayer_points": 990.0,
+      "tile": [
+        3303,
+        10127,
+        0
+      ]
+    },
+    "final_overhead": "none",
+    "prayer_points": 990.0
+  },
+  "conclusions": {
+    "magic_activation_observed": true,
+    "ranged_activation_observed": true,
+    "soul_split_activation_observed": true,
+    "melee_activation_observed": true,
+    "initial_absent_sparse_curse_variable_remained_unknown": true,
+    "server_protection_deadline_validated": false,
+    "soul_split_healing_validated": false,
+    "combat_attack_coverage_validated": false,
+    "worst_case_key_ack_latency_validated": false,
+    "ladder_rung_passed": false
+  },
+  "limitations": [
+    "Individual checks pair an issued chord with a later matching client state; exact input-to-acknowledgement latency was not instrumented.",
+    "No incoming or outgoing combat hits were generated. No protection result or Soul Split healing can be attributed.",
+    "Existing full-fight input gating on this executable remains unchanged."
+  ],
+  "references": [
+    "docs/validation/client-profile-952-5-porting.json",
+    "profiles/rotations/observations/current_ui_bindings_952_5.json"
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-12",
+  "status": "normal_world_acquisition_inspected_no_combat_validation",
+  "client_version": "952-5",
+  "session": {
+    "executable_sha256": "8e09772dd20f3526b7c58775a8b32363064a28200c319ba82dae4222b33e3b2d",
+    "pid": 24280,
+    "process_creation_time": 134415493984578064,
+    "scene_epoch": 1
+  },
+  "inspection": {
+    "command": "python -m rs3_reader.bot --pid 24280 --readiness --readiness-samples 40 --max-seconds 10",
+    "sample_count": 40,
+    "context": "Outside combat at Altar of War",
+    "dispatch_enabled": false,
+    "input_sent": false
+  },
+  "available_sample_counts": {
+    "action_bar": 40,
+    "active_telos_local_player_reference": 0,
+    "equipment": 40,
+    "frame_identity_and_age": 40,
+    "global_cooldown": 0,
+    "inventory": 40,
+    "player_effects": 0,
+    "player_entity_target": 40,
+    "player_resources": 40,
+    "player_tile_and_facing": 40,
+    "queue_inventory_changes": 40,
+    "queue_npc_actions": 40,
+    "queue_npc_hits": 40,
+    "queue_player_hits": 40,
+    "received_tick_ordinal": 35,
+    "sampled_ability_castability": 0,
+    "telos_enrage": 0,
+    "telos_freedom": 0,
+    "telos_meter": 0,
+    "telos_phase": 0,
+    "validated_encounter_result": 0
+  },
+  "last_entity_counts": {
+    "active_telos": 0,
+    "known_castability": 0,
+    "loaded_npcs": 9,
+    "sampled_abilities": 169
+  },
+  "interpretation": {
+    "observed_in_every_sample": [
+      "Fresh process identity and snapshot age",
+      "Player HP, prayer and adrenaline",
+      "Player tile, facing and target channel",
+      "Inventory, equipment and displayed action bar",
+      "All four event-queue status channels with zero reported loss"
+    ],
+    "received_tick": "Available in 35 of 40 frames after the initial transition warm-up; this is a received ordinal, not a server protection deadline.",
+    "gcd": "Native timer reports not_set in this idle session. No ability was cast for this inspection; absence is not treated as ready.",
+    "castability": "169 ability records exist, but none has complete castability established. Individual equipment and timer evidence must be assessed separately.",
+    "effects": "Current-build active effect semantics remain unvalidated.",
+    "telos_context": "No active Telos is present at Wars Retreat. Phase, enrage, meter, Freedom and Telos target are unobserved here. This inspection cannot classify those as missing acquisition code or valid combat data.",
+    "result": "No encounter result has been observed or validated."
+  },
+  "current_full_fight_input_status": "952-5 remains acquisition-only in work/telos_zero.py; outside-combat prayer activation does not change this gate.",
+  "ladder_rung_passed": false,
+  "kill_attempt_started": false,
+  "references": [
+    "docs/validation/prayer-baseline-952-5.json",
+    "docs/validation/client-profile-952-5-porting.json"
+  ]
+}
