@@ -1030,6 +1030,19 @@ def _function_prototypes():
         "hazards_sizeof": (u32, [u32]),
         "snapshot_hazard_info": (i32, [handle, ctypes.POINTER(HazardInfo), u32]),
         "snapshot_hazards": (i32, [handle, ctypes.POINTER(Hazard), u32, ctypes.POINTER(u32)]),
+        "read_scene_locations": (
+            i32,
+            [
+                handle,
+                u64,
+                u32,
+                ctypes.POINTER(HazardInfo),
+                u32,
+                ctypes.POINTER(Hazard),
+                u32,
+                ctypes.POINTER(u32),
+            ],
+        ),
         "hazard_terrain_height": (i32, [ctypes.POINTER(Hazard), ctypes.POINTER(ctypes.c_float)]),
         "snapshot_client_version": (ctypes.c_char_p, [handle]),
         "snapshot_player": (i32, [handle, ctypes.POINTER(Player), u32]),
@@ -1233,6 +1246,32 @@ class Reader:
             )
         )
         return label
+
+    def read_scene_locations(self, radius=8):
+        """Return owned (info, locations) from an explicit C read around the player.
+
+        Call after synchronous sample(), within 150ms. This does not sample,
+        drain events, alter the snapshot or issue input. Unknown locations are
+        not classified as hazards. Coverage and dropped counts remain explicit.
+        """
+        if type(radius) is not int or not 1 <= radius <= 24:
+            raise ValueError("Scene location radius must be an integer from 1 to 24")
+        info = HazardInfo()
+        entries = (Hazard * MAX_HAZARDS)()
+        required = ctypes.c_uint32()
+        self.check_result(
+            self.library.rs3_read_scene_locations(
+                self.context,
+                self.info.sequence,
+                radius,
+                ctypes.byref(info),
+                ctypes.sizeof(info),
+                entries,
+                MAX_HAZARDS,
+                ctypes.byref(required),
+            )
+        )
+        return info, tuple(entries[: required.value])
 
     def describe_item(self, item_id):
         """Return C catalog metadata, not a live slot, for an item or action-bar seed ID.

@@ -68,9 +68,6 @@ GUARDS = (
     (0x391D52, 7),
     (0x392689, 7),
     (0x36960D, 18),
-    (0xC219DA, 7),
-    (0xCCF1E0, 8),
-    (0xCDC40F, 7),
 )
 RIP_LEA = re.compile(b"[\x48\x4c]\x8d[\x05\x0d\x15\x1d\x25\x2d\x35\x3d]....", re.DOTALL)
 ACTION_STAMP_REVIEW_952_4 = {
@@ -80,6 +77,22 @@ ACTION_STAMP_REVIEW_952_4 = {
     "application_stamp_store": (0xC1AD38, "4489657c"),
 }
 ACTION_STAMP_OFFSET = 0x310 + 0x788 + 0x7C
+SCENE_LOCATION_REVIEW_952_4 = {
+    "constructor_vtable": (0xCD8264, "488d05bdf59000488901"),
+    "config_pointer": (0xCD94B3, "488b81d0000000"),
+    "coordinate_plane": (0xCD8340, "44899770010000"),
+    "coordinate_x": (0xCD82EA, "898774010000"),
+    "coordinate_y": (0xCD82F7, "898778010000"),
+    "grid_getter": (0xCD6350, "488d8170010000c3"),
+    "map_iterator": (0xC28A5A, "488bb160470100"),
+    "terrain_guard": (0xCE356F, "80b96901000000"),
+}
+SCENE_LOCATION_ADDRESSES_952_4 = {
+    "scene_location_vtable_rva": "0x15e7828",
+    "scene_location_grid_getter_rva": "0xcd6350",
+    "scene_location_map_iterator_rva": "0xc28a5a",
+    "terrain_getter_guard_rva": "0xce356f",
+}
 
 
 def relocate_data(reference, current, target):
@@ -294,6 +307,11 @@ def build(reference_path, current_path, version="951-4"):
                 clock_units_live_validated=False,
                 telos_repeated_attack_live_validated=False,
             )
+            for name, (rva, encoded) in SCENE_LOCATION_REVIEW_952_4.items():
+                if current.get_data(rva, len(bytes.fromhex(encoded))).hex() != encoded:
+                    raise ValueError("Changed scene location field access: " + name)
+                profile["signatures"].append(dict(rva=hex(rva), bytes=encoded))
+            profile["scene_locations"] = dict(SCENE_LOCATION_ADDRESSES_952_4)
         profile["validation"] = dict(
             acquisition="Static member-offset comparison; live checks pending",
             combat_semantics_inherited=False,
@@ -315,6 +333,17 @@ def build(reference_path, current_path, version="951-4"):
         )
         if stamp_evidence is not None:
             evidence["npc_action_application_stamp"] = stamp_evidence
+            evidence["scene_locations"] = dict(
+                addresses=dict(SCENE_LOCATION_ADDRESSES_952_4),
+                guards={
+                    name: dict(rva=hex(rva), bytes=encoded)
+                    for name, (rva, encoded) in SCENE_LOCATION_REVIEW_952_4.items()
+                },
+                constructor_rva="0xcd81d0",
+                terrain_getter_rva="0xce3560",
+                live_validated=False,
+                telos_mechanics_validated=False,
+            )
         return profile, evidence
     finally:
         reference.close()

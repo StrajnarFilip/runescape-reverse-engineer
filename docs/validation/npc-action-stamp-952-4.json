@@ -101,5 +101,7 @@
     "Observed stamps are client application tags, not server protection deadlines.",
     "Clock source and Telos repeated-attack coverage require separate verification.",
     "No automatic combat profile or prayer policy was enabled."
-  ]
+  ],
+  "profile_revision": "1933638",
+  "follow_up": "docs/validation/scene-locations-952-4.json records the subsequent scene-location profile additions."
 }

@@ -111,11 +111,17 @@ PROFILE_ADDRESS_FIELDS = (
     "npc_manager_vtable_rva",
     "npc_entity_vtable_rva",
 )
+SCENE_LOCATION_FIELDS = (
+    "scene_location_vtable_rva",
+    "scene_location_grid_getter_rva",
+    "scene_location_map_iterator_rva",
+    "terrain_getter_guard_rva",
+)
 OPTIONAL_PROFILE_FIELDS = (
     "npc_animation_vtable_rva",
     "npc_action_stamp_offset",
     "player_actor_vtable_rva",
-)
+) + SCENE_LOCATION_FIELDS
 
 
 def parse_number(value):
@@ -188,6 +194,13 @@ def primary_addresses(primary):
         addresses["npc_animation_vtable_rva"] = primary["npcs"]["animation_vtable_rva"]
     if "action_stamp_offset" in primary["npcs"]:
         addresses["npc_action_stamp_offset"] = primary["npcs"]["action_stamp_offset"]
+    scene_locations = primary.get("scene_locations", {})
+    if scene_locations and set(scene_locations) != set(SCENE_LOCATION_FIELDS):
+        raise ValueError("Scene location addresses must be supplied as one complete layout")
+    for name, value in scene_locations.items():
+        if not 0 < parse_number(value) <= 0xFFFFFFFF:
+            raise ValueError("Scene location address must be a nonzero RVA: " + name)
+        addresses[name] = value
     return addresses
 
 

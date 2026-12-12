@@ -48,6 +48,23 @@ class ProfileGenerationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.generate(profile)
 
+    def test_scene_layout_requires_complete_nonzero_profile_addresses(self):
+        for change in ("missing", "zero", "overflow", "unknown"):
+            with self.subTest(change=change):
+                profile = copy.deepcopy(self.additional)
+                scene = profile["scene_locations"]
+                key = "scene_location_vtable_rva"
+                if change == "missing":
+                    del scene[key]
+                elif change == "zero":
+                    scene[key] = 0
+                elif change == "overflow":
+                    scene[key] = "0x100000000"
+                else:
+                    scene["unreviewed_rva"] = "0x1000"
+                with self.assertRaises(ValueError):
+                    self.generate(profile)
+
     def test_update_cannot_silently_change_shared_offsets_or_variable_ids(self):
         for changed in ("layout", "variable"):
             with self.subTest(changed=changed):

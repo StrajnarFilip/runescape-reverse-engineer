@@ -45,16 +45,20 @@ typedef struct client_profile
     const char *short_version; /**< Label copied into rs3_info.client_version. */
     const profile_signature *signatures;
     size_t signature_count;
-    uint32_t registry_rva;             /**< Domain registry of the player/client contexts. */
-    uint32_t player_handler_rva;       /**< Callback that owns the player domain. */
-    uint32_t client_handler_rva;       /**< Callback that owns the client domain. */
-    uint32_t client_vtable_rva;        /**< Virtual table of the client context. */
-    uint32_t npc_manager_vtable_rva;   /**< Virtual table of the NPC manager. */
-    uint32_t npc_entity_vtable_rva;    /**< Virtual table of an NPC actor. */
-    uint32_t npc_animation_vtable_rva; /**< Animation component; 0 when unverified. */
-    uint32_t npc_action_stamp_offset;  /**< Actor action application stamp; 0 when absent. */
-    uint32_t player_actor_vtable_rva;  /**< Local player actor; 0 when unverified. */
-    int has_position;                  /**< Nonzero when the player tile layout is verified. */
+    uint32_t registry_rva;                    /**< Domain registry of the player/client contexts. */
+    uint32_t player_handler_rva;              /**< Callback that owns the player domain. */
+    uint32_t client_handler_rva;              /**< Callback that owns the client domain. */
+    uint32_t client_vtable_rva;               /**< Virtual table of the client context. */
+    uint32_t npc_manager_vtable_rva;          /**< Virtual table of the NPC manager. */
+    uint32_t npc_entity_vtable_rva;           /**< Virtual table of an NPC actor. */
+    uint32_t npc_animation_vtable_rva;        /**< Animation component; 0 when unverified. */
+    uint32_t npc_action_stamp_offset;         /**< Actor action application stamp; 0 when absent. */
+    uint32_t player_actor_vtable_rva;         /**< Local player actor; 0 when unverified. */
+    uint32_t scene_location_vtable_rva;       /**< Scene location class; 0 when unmapped. */
+    uint32_t scene_location_grid_getter_rva;  /**< Guarded location coordinate getter. */
+    uint32_t scene_location_map_iterator_rva; /**< Guarded map-square row traversal. */
+    uint32_t terrain_getter_guard_rva;        /**< Guarded terrain availability predicate. */
+    int has_position; /**< Nonzero when the player tile layout is verified. */
     const profile_code_override *code_overrides;
     size_t code_override_count;
     const profile_rva_mapping *rva_relocations;

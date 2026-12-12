@@ -1,5 +1,28 @@
 # Telos beam acquisition
 
+## 952-4 acquisition port (2026-12-05)
+
+**Static finding:** the scene-location class is independently pinned at RVA
+`0x15e7828`, with config payload `+0xd0` and grid coordinates `+0x170`.
+The coordinate getter is at `0xcd6350`; map-row traversal is at `0xc28a5a`.
+Compatibility Mode's older constants are not original-profile addresses and
+must not be relocated as if they were.
+
+**Observed, outside combat:** ten explicit C queries at War's Retreat returned
+two stable config/tile pairs with zero overflow. The global map had 99 rows;
+the corrected bound comes from the supported map-coordinate range. Raw results
+remain unclassified, with unknown danger, role, timing and complete coverage.
+No beam, P5 identity, cleanse or movement response was validated here.
+
+**Capture support:** `Reader.read_scene_locations` and the optional
+`NativeTelemetry(..., worker_hz=0, scene_location_radius=24)` channel retain raw
+IDs and exact observed tiles for later encounters. These reads remain in C.
+Schema-2 attempt logs preserve the decoded channel without assigning mechanics.
+[API and limits](../../../docs/scene-locations.rst) ·
+[Compact evidence](../../../docs/validation/scene-locations-952-4.json)
+
+## Earlier encounter evidence
+
 | Phase | Beam | Mechanic evidence |
 | --- | --- | --- |
 | 1 | Green | Scene locations `103545` and `103546` matched the visible beam. At 1000%, the visible line held a fixed direction as Telos moved. The meter rose by 3 on some ticks while the beam was visible and stayed flat on others. |

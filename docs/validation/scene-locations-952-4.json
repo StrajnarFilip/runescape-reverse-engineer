@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-05",
+  "client_version": "952-4",
+  "status": "raw_scene_acquisition_observed_telos_hazards_unvalidated",
+  "executable_sha256": "3a85003c16ef5cdec79f8d5c22c1f39217c39a36b3ec817f9bbf671356892a52",
+  "profile_sha256": "901867ebdb433a4b6ee8b85dcaec7b3aae08e4191b19e34bd752990286e170ed",
+  "profile_digest_scope": "UTF-8 repository text with LF newlines",
+  "static_mapping": {
+    "addresses": {
+      "scene_location_vtable_rva": "0x15e7828",
+      "scene_location_grid_getter_rva": "0xcd6350",
+      "scene_location_map_iterator_rva": "0xc28a5a",
+      "terrain_getter_guard_rva": "0xce356f"
+    },
+    "guards": {
+      "constructor_vtable": {
+        "rva": "0xcd8264",
+        "bytes": "488d05bdf59000488901"
+      },
+      "config_pointer": {
+        "rva": "0xcd94b3",
+        "bytes": "488b81d0000000"
+      },
+      "coordinate_plane": {
+        "rva": "0xcd8340",
+        "bytes": "44899770010000"
+      },
+      "coordinate_x": {
+        "rva": "0xcd82ea",
+        "bytes": "898774010000"
+      },
+      "coordinate_y": {
+        "rva": "0xcd82f7",
+        "bytes": "898778010000"
+      },
+      "grid_getter": {
+        "rva": "0xcd6350",
+        "bytes": "488d8170010000c3"
+      },
+      "map_iterator": {
+        "rva": "0xc28a5a",
+        "bytes": "488bb160470100"
+      },
+      "terrain_guard": {
+        "rva": "0xce356f",
+        "bytes": "80b96901000000"
+      }
+    },
+    "constructor_rva": "0xcd81d0",
+    "terrain_getter_rva": "0xce3560",
+    "live_validated": false,
+    "telos_mechanics_validated": false
+  },
+  "profile_loaded_signature_count": 49,
+  "removed_unused_original_rva_aliases": [
+    "0xc219da",
+    "0xccf1e0",
+    "0xcdc40f"
+  ],
+  "alias_note": "These legacy source constants were Compatibility Mode addresses. The current scene reader uses independent profile fields, not matches of unrelated original-build bytes.",
+  "live_check": {
+    "pid": 65552,
+    "process_creation_time": 134409436969891596,
+    "query_count": 10,
+    "radius_tiles": 24,
+    "available_interval_queries": 10,
+    "stored_counts": [
+      2
+    ],
+    "dropped_counts": [
+      0
+    ],
+    "query_duration_ms": {
+      "minimum": 0.907,
+      "median": 0.98505,
+      "maximum": 1.241
+    },
+    "player_tile": {
+      "x": 3294,
+      "y": 10127,
+      "plane": 0
+    },
+    "global_map_row_count": 99,
+    "observed_config_tiles": [
+      {
+        "config_id": 131888,
+        "tile": {
+          "x": 3298,
+          "y": 10126,
+          "plane": 0
+        },
+        "kind": "unknown",
+        "identity_validated": false,
+        "mechanics_validated": false
+      },
+      {
+        "config_id": 114748,
+        "tile": {
+          "x": 3304,
+          "y": 10125,
+          "plane": 0
+        },
+        "kind": "unknown",
+        "identity_validated": false,
+        "mechanics_validated": false
+      }
+    ],
+    "automatic_input_sent": false,
+    "telos_combat": false
+  },
+  "checks": {
+    "ctest_targets_passed": 16,
+    "public_struct_sizes_unchanged": true,
+    "public_query_export": "rs3_read_scene_locations",
+    "fixture_profiles": [
+      "6ada3f59-1a86000",
+      "952-4"
+    ],
+    "cases": [
+      "99-row normal-world map",
+      "duplicate location references",
+      "torn coordinates",
+      "changed loaded guard",
+      "scene loss",
+      "stale frame and wrong sequence",
+      "caller-owned capacity query",
+      "unknown config retained without mechanic classification",
+      "C/Python binding and schema-2 log reconstruction"
+    ]
+  },
+  "limitations": [
+    "Only one pinned location class is traversed; no complete arena coverage.",
+    "No Telos beam, P5 identity, damage area, cleanse or movement was validated.",
+    "Mapped terrain predicate does not validate terrain height acquisition or units on this build.",
+    "Automatic combat, prayer timing and older-build mechanic semantics remain disabled for 952-4."
+  ]
+}

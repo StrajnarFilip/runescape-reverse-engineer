@@ -3,9 +3,11 @@
 
 #include <string.h>
 
+#include "clock.h"
 #include "decode_utils.h"
 #include "memory.h"
 #include "position.h"
+#include "variables.h"
 
 _Static_assert(sizeof(rs3_hazard) == 88, "ABI hazard entry");
 _Static_assert(sizeof(rs3_hazard_info) == 80, "ABI hazard info");
@@ -13,7 +15,7 @@ _Static_assert(sizeof(rs3_hazard_info) == 80, "ABI hazard info");
 #define MAX_HAZARD_PLANE                3
 #define MAX_ACTOR_FOOTPRINT             64u
 #define ACTIVE_TELOS_CONFIG_ID          22891
-#define BEAM_SCAN_RADIUS                24
+#define BEAM_SCAN_RADIUS                RS3_MAX_SCENE_LOCATION_RADIUS
 #define SCENE_MANAGER_OFFSET            0x199e8u
 #define SCENE_LIST_OFFSET               0x58u
 #define SCENE_INDEX_OFFSET              0x70u
@@ -31,23 +33,21 @@ _Static_assert(sizeof(rs3_hazard_info) == 80, "ABI hazard info");
 #define REFERENCE_OBJECT_OFFSET         8u
 #define MAX_LOCATION_RECORDS            2048u
 #define MAP_SQUARE_TILES                64
+#define MAX_MAP_SQUARES                 (MAX_TILE_COORDINATE / MAP_SQUARE_TILES)
 #define CHUNK_TILES                     16
 #define CHUNKS_PER_SQUARE               (MAP_SQUARE_TILES / CHUNK_TILES)
-#define LOCATION_VTABLE_RVA             0x15b52d8u
 #define LOCATION_CONFIG_OFFSET          0xd0u
 #define LOCATION_GRID_OFFSET            0x170u
 #define LOCATION_CONFIG_ID_OFFSET       8u
-#define LOCATION_GRID_GETTER_RVA        0xccf1e0u
-#define LOCATION_MAP_ITERATOR_RVA       0xc219dau
 #define SCENE_HAZARD_KEY_FLAG           (UINT64_C(1) << 63)
 #define MAP_SQUARE_TERRAIN_OFFSET       0xa0u
 #define MAP_SQUARE_TERRAIN_FALLBACK     0xebb0u
-#define TERRAIN_GETTER_GUARD_RVA        0xcdc40fu
 #define TERRAIN_FLAGS_OFFSET            0x21u
 #define TERRAIN_DISABLED_OFFSET         0x169u
 #define TERRAIN_PLANES_OFFSET           0x170u
 #define TERRAIN_GRID_PADDING            1u
 #define MAX_TERRAIN_HEIGHT              (1 << 20)
+#define SCENE_QUERY_MAX_FRAME_AGE_NS    UINT64_C(150000000)
 
 /** Identity evidence: original-profile manual captures, 2026-11-11 and 2026-11-13. */
 typedef struct captured_npc_identity
@@ -153,6 +153,7 @@ typedef struct beam_tiles
     rs3_hazard entries[RS3_MAX_HAZARDS];
     uint32_t count;
     uint32_t dropped;
+    uint32_t radius;
 } beam_tiles;
 
 /** Check layout instructions in the executable selected by the profile hash. */
@@ -162,9 +163,14 @@ static int beam_layout_verified(rs3_context *context)
     static const unsigned char grid_getter[] = {0x48, 0x8d, 0x81, 0x70, 1, 0, 0, 0xc3};
     unsigned char bytes[sizeof grid_getter];
     uint64_t module = context->target.module_base;
-    return memory_read(context, module + LOCATION_MAP_ITERATOR_RVA, bytes, sizeof map_iterator) &&
+    const client_profile *profile = context->target.profile;
+    return profile->scene_location_vtable_rva && profile->scene_location_map_iterator_rva &&
+           profile->scene_location_grid_getter_rva &&
+           memory_read(context, module + profile->scene_location_map_iterator_rva, bytes,
+                       sizeof map_iterator) &&
            memcmp(bytes, map_iterator, sizeof map_iterator) == 0 &&
-           memory_read(context, module + LOCATION_GRID_GETTER_RVA, bytes, sizeof grid_getter) &&
+           memory_read(context, module + profile->scene_location_grid_getter_rva, bytes,
+                       sizeof grid_getter) &&
            memcmp(bytes, grid_getter, sizeof grid_getter) == 0;
 }
 
@@ -209,7 +215,7 @@ static int read_beam_location(rs3_context *context, uint64_t location, int phase
     {
         return 0;
     }
-    if (vtable != context->target.module_base + LOCATION_VTABLE_RVA)
+    if (vtable != context->target.module_base + context->target.profile->scene_location_vtable_rva)
     {
         return 1;
     }
@@ -221,7 +227,7 @@ static int read_beam_location(rs3_context *context, uint64_t location, int phase
         return 0;
     }
     uint32_t kind = config ? beam_kind(id, phase) : RS3_HAZARD_UNKNOWN;
-    if (kind == RS3_HAZARD_UNKNOWN)
+    if (!config || id < 0 || (phase != 0 && kind == RS3_HAZARD_UNKNOWN))
     {
         return 1;
     }
@@ -240,9 +246,9 @@ static int read_beam_location(rs3_context *context, uint64_t location, int phase
     }
     int32_t plane = grid[0], x = grid[1], y = grid[2];
     if (plane != center->plane || x < 0 || x >= MAX_TILE_COORDINATE || y < 0 ||
-        y >= MAX_TILE_COORDINATE || x < center->x - BEAM_SCAN_RADIUS ||
-        x > center->x + BEAM_SCAN_RADIUS || y < center->y - BEAM_SCAN_RADIUS ||
-        y > center->y + BEAM_SCAN_RADIUS)
+        y >= MAX_TILE_COORDINATE || x < center->x - (int32_t)tiles->radius ||
+        x > center->x + (int32_t)tiles->radius || y < center->y - (int32_t)tiles->radius ||
+        y > center->y + (int32_t)tiles->radius)
     {
         return 1;
     }
@@ -266,7 +272,8 @@ static int read_beam_location(rs3_context *context, uint64_t location, int phase
         .instance_id = key,
         .config_id = id,
         .kind = kind,
-        .flags = RS3_HAZARD_IDENTITY | RS3_HAZARD_TILE | RS3_HAZARD_SCENE_LOCATION,
+        .flags =
+            RS3_HAZARD_TILE | RS3_HAZARD_SCENE_LOCATION | (phase != 0 ? RS3_HAZARD_IDENTITY : 0),
         .tile = {1, x, y, plane},
         .reason = RS3_HAZARD_NEEDS_CALIBRATION,
         .timing_reason = RS3_HAZARD_UNMAPPED,
@@ -441,10 +448,10 @@ static void attach_terrain_height(rs3_context *context, uint64_t root, const int
     uint64_t row, square;
     int32_t height, after;
     if (map_reference(context, root + MAP_ROW_VECTOR_OFFSET, VECTOR_STRIDE,
-                      tile->x / MAP_SQUARE_TILES - map_base[0], 64, 0, &row) &&
+                      tile->x / MAP_SQUARE_TILES - map_base[0], MAX_MAP_SQUARES, 0, &row) &&
         row &&
-        map_reference(context, row, VECTOR_STRIDE, tile->y / MAP_SQUARE_TILES - map_base[1], 64, 1,
-                      &square) &&
+        map_reference(context, row, VECTOR_STRIDE, tile->y / MAP_SQUARE_TILES - map_base[1],
+                      MAX_MAP_SQUARES, 1, &square) &&
         square && read_terrain_once(context, square, tile, &height) &&
         read_terrain_once(context, square, tile, &after) && height == after)
     {
@@ -490,26 +497,26 @@ static int read_beam_tiles(rs3_context *context, uint64_t world_state, int phase
     int32_t map_base[2];
     if (!read_scene_root(context, world_state, &root) ||
         !memory_read(context, root + MAP_BASE_OFFSET, map_base, sizeof map_base) ||
-        map_base[0] < 0 || map_base[1] < 0 || map_base[0] >= MAX_TILE_COORDINATE ||
-        map_base[1] >= MAX_TILE_COORDINATE)
+        map_base[0] < 0 || map_base[1] < 0 || map_base[0] >= MAX_MAP_SQUARES ||
+        map_base[1] >= MAX_MAP_SQUARES)
     {
         return 0;
     }
-    for (int x = (center->x - BEAM_SCAN_RADIUS) / CHUNK_TILES;
-         x <= (center->x + BEAM_SCAN_RADIUS) / CHUNK_TILES; x++)
+    for (int x = (center->x - (int32_t)tiles->radius) / CHUNK_TILES;
+         x <= (center->x + (int32_t)tiles->radius) / CHUNK_TILES; x++)
     {
         uint64_t row;
         if (!map_reference(context, root + MAP_ROW_VECTOR_OFFSET, VECTOR_STRIDE,
-                           x / CHUNKS_PER_SQUARE - map_base[0], 64, 0, &row))
+                           x / CHUNKS_PER_SQUARE - map_base[0], MAX_MAP_SQUARES, 0, &row))
         {
             return 0;
         }
-        for (int y = (center->y - BEAM_SCAN_RADIUS) / CHUNK_TILES;
-             row && y <= (center->y + BEAM_SCAN_RADIUS) / CHUNK_TILES; y++)
+        for (int y = (center->y - (int32_t)tiles->radius) / CHUNK_TILES;
+             row && y <= (center->y + (int32_t)tiles->radius) / CHUNK_TILES; y++)
         {
             uint64_t square, chunk;
-            if (!map_reference(context, row, VECTOR_STRIDE, y / CHUNKS_PER_SQUARE - map_base[1], 64,
-                               1, &square))
+            if (!map_reference(context, row, VECTOR_STRIDE, y / CHUNKS_PER_SQUARE - map_base[1],
+                               MAX_MAP_SQUARES, 1, &square))
             {
                 return 0;
             }
@@ -538,9 +545,10 @@ static int read_beam_tiles(rs3_context *context, uint64_t world_state, int phase
     int32_t map_after[2];
     static const unsigned char height_guard[] = {0x80, 0xb9, 0x69, 0x01, 0, 0, 0};
     unsigned char instruction[sizeof height_guard];
-    if (tiles->count &&
-        memory_read(context, context->target.module_base + TERRAIN_GETTER_GUARD_RVA, instruction,
-                    sizeof instruction) &&
+    if (tiles->count && context->target.profile->terrain_getter_guard_rva &&
+        memory_read(context,
+                    context->target.module_base + context->target.profile->terrain_getter_guard_rva,
+                    instruction, sizeof instruction) &&
         memcmp(instruction, height_guard, sizeof height_guard) == 0)
     {
         for (uint32_t index = 0; index < tiles->count; index++)
@@ -553,10 +561,124 @@ static int read_beam_tiles(rs3_context *context, uint64_t world_state, int phase
            memcmp(map_base, map_after, sizeof map_base) == 0;
 }
 
+/** Resolve the owning scene without using another executable's global pointer. */
+static int hazard_scene_world(rs3_context *context, uint64_t *world_state)
+{
+    uint64_t client;
+    int32_t state;
+    if (context->target.profile == &profile_compatibility)
+    {
+        return position_player_in_scene(context, world_state);
+    }
+    return profile_uses_primary_layout(context->target.profile) &&
+           domain_capture(context, DOMAIN_CLIENT, &client) &&
+           memory_read_pointer(context, client + LAYOUT_STATE_POINTER_OFFSET, world_state) &&
+           *world_state &&
+           memory_read(context, *world_state + LAYOUT_GAME_STATE_OFFSET, &state, sizeof state) &&
+           state == (int32_t)LAYOUT_IN_GAME_STATE;
+}
+
+/** Recheck the process's current owning scene after reading location containers. */
+static int hazard_scene_unchanged(rs3_context *context, uint64_t world_state)
+{
+    uint64_t after;
+    return hazard_scene_world(context, &after) && after == world_state;
+}
+
+/** The lifecycle lock keeps the query's baseline frame and target identity stable. */
+static int read_scene_locations_locked(rs3_context *context, uint64_t sequence, uint32_t radius,
+                                       rs3_hazard_info *info, beam_tiles *tiles)
+{
+    const rs3_snapshot *frame = context->latest_frame;
+    uint64_t now = rs3_monotonic_ns();
+    if (!context->target.profile || !sequence || context->sample_sequence != sequence ||
+        frame->info.sequence != sequence || frame->info.pid != context->target.pid ||
+        frame->info.process_creation_time != context->target.process_creation_time ||
+        now < frame->info.monotonic_ns ||
+        now - frame->info.monotonic_ns > SCENE_QUERY_MAX_FRAME_AGE_NS ||
+        (frame->info.status != RS3_AVAILABLE && frame->info.status != RS3_PARTIAL) ||
+        !frame->combat.scene_epoch || frame->combat.scene_state != LAYOUT_IN_GAME_STATE ||
+        !frame->position.valid || frame->position.x < 0 ||
+        frame->position.x >= MAX_TILE_COORDINATE || frame->position.y < 0 ||
+        frame->position.y >= MAX_TILE_COORDINATE || frame->position.plane < 0 ||
+        frame->position.plane > MAX_HAZARD_PLANE)
+    {
+        return 0;
+    }
+    info->pid = frame->info.pid;
+    info->process_creation_time = frame->info.process_creation_time;
+    info->scene_epoch = frame->combat.scene_epoch;
+    info->sample_sequence = sequence;
+    info->observed_ns = rs3_monotonic_ns();
+    info->reason = RS3_HAZARD_UNMAPPED;
+    if (!beam_layout_verified(context))
+    {
+        return 0;
+    }
+    uint64_t world;
+    tiles->radius = radius;
+    info->reason = RS3_READ_FAILED;
+    if (!hazard_scene_world(context, &world) ||
+        !read_beam_tiles(context, world, 0, &frame->position, tiles) ||
+        !hazard_scene_unchanged(context, world))
+    {
+        return 0;
+    }
+    info->count = tiles->count;
+    info->candidate_count = tiles->count + tiles->dropped;
+    info->dropped_count = tiles->dropped;
+    info->status = RS3_PARTIAL;
+    info->reason = tiles->dropped ? RS3_HAZARD_OVERFLOW : RS3_HAZARD_NEEDS_CALIBRATION;
+    for (uint32_t index = 0; index < tiles->count; index++)
+    {
+        tiles->entries[index].observed_ns = info->observed_ns;
+    }
+    return 1;
+}
+
+int32_t rs3_read_scene_locations(rs3_context *context, uint64_t expected_sequence, uint32_t radius,
+                                 rs3_hazard_info *info, uint32_t info_size, rs3_hazard *out,
+                                 uint32_t capacity, uint32_t *required)
+{
+    if (!context || !info || !required || (!out && capacity) || !radius ||
+        radius > RS3_MAX_SCENE_LOCATION_RADIUS)
+    {
+        return RS3_E_ARGUMENT;
+    }
+    if (info_size < sizeof *info)
+    {
+        return RS3_E_ABI;
+    }
+    *required = 0;
+    memset(info, 0, sizeof *info);
+    info->status = RS3_UNAVAILABLE;
+    info->reason = RS3_READ_FAILED;
+    info->unmapped_channels = RS3_HAZARD_CHANNEL_ALL;
+    beam_tiles tiles = {0};
+    AcquireSRWLockExclusive(&context->lifecycle_lock);
+    int success = read_scene_locations_locked(context, expected_sequence, radius, info, &tiles);
+    ReleaseSRWLockExclusive(&context->lifecycle_lock);
+    if (!success)
+    {
+        return RS3_E_STATE;
+    }
+    *required = info->count;
+    if (capacity < info->count)
+    {
+        return RS3_E_BUFFER;
+    }
+    if (info->count)
+    {
+        memcpy(out, tiles.entries, info->count * sizeof *out);
+    }
+    return RS3_OK;
+}
+
 void hazards_read_telos_beams(rs3_context *context, rs3_snapshot *snapshot, uint64_t world_state)
 {
-    if (context->target.profile != &profile_compatibility || !snapshot->encounter.stage_raw.valid ||
-        snapshot->encounter.stage_raw.value < 0 || snapshot->encounter.stage_raw.value >= 3)
+    if (!context->target.profile->scene_location_vtable_rva ||
+        !snapshot->encounter.stage_raw.valid || snapshot->encounter.stage_raw.value < 0 ||
+        snapshot->encounter.stage_raw.value >= 3)
     {
         return;
     }
@@ -580,11 +702,10 @@ void hazards_read_telos_beams(rs3_context *context, rs3_snapshot *snapshot, uint
         return;
     }
     int phase = (int)snapshot->encounter.stage_raw.value + 1;
-    beam_tiles tiles = {0};
+    beam_tiles tiles = {.radius = BEAM_SCAN_RADIUS};
     rs3_hazard_info *info = &snapshot->hazard_info;
-    uint64_t scene_after;
     if (!read_beam_tiles(context, world_state, phase, center, &tiles) ||
-        !position_player_in_scene(context, &scene_after) || scene_after != world_state)
+        !hazard_scene_unchanged(context, world_state))
     {
         info->reason = RS3_READ_FAILED;
         return;

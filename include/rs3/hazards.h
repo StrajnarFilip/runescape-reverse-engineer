@@ -19,6 +19,8 @@ extern "C"
 
 /** Bounded array capacity. Overflow is explicit in rs3_hazard_info.dropped_count. */
 #define RS3_MAX_HAZARDS 128u
+/** Maximum tile radius of the explicit scene-location research query. */
+#define RS3_MAX_SCENE_LOCATION_RADIUS 24u
 
 enum rs3_hazard_kind
 {
@@ -66,7 +68,7 @@ enum rs3_hazard_flags
     RS3_HAZARD_CLIENT_START = 8u,
     RS3_HAZARD_CLIENT_END = 16u,
     RS3_HAZARD_MECHANICS_VALIDATED = 32u,
-    RS3_HAZARD_SCENE_LOCATION = 64u, /**< Observed location tile with a classified config. */
+    RS3_HAZARD_SCENE_LOCATION = 64u, /**< Observed scene location config and tile. */
     RS3_HAZARD_TERRAIN_HEIGHT = 128u /**< Tile-centre terrain height is available. */
 };
 
@@ -104,7 +106,7 @@ typedef struct rs3_hazard
     uint32_t end_client_tick;
     uint32_t timing_reason;
     uint32_t role_reason;
-    uint32_t role; /**< Reserved: font/meter effects remain unmapped. */
+    uint32_t role;     /**< Reserved: font/meter effects remain unmapped. */
     uint32_t reserved; /**< Use rs3_hazard_terrain_height when TERRAIN_HEIGHT is set. */
 } rs3_hazard;
 
@@ -157,6 +159,28 @@ RS3_API int32_t rs3_snapshot_hazards(const rs3_snapshot *snapshot, rs3_hazard *o
 
 /** Copy the center height in fine units. Returns RS3_E_STATE when height is unavailable. */
 RS3_API int32_t rs3_hazard_terrain_height(const rs3_hazard *hazard, float *fine_height);
+
+/**
+ * Read nearby raw scene locations around the latest frame's player tile.
+ * This explicit read is serialized with sampling and requires expected_sequence
+ * to match the current available frame and process lifetime, at most 150ms old.
+ * Use synchronous sampling; a worker advancing the frame causes RS3_E_STATE.
+ * radius is 1..RS3_MAX_SCENE_LOCATION_RADIUS. The read rechecks its scene,
+ * containers and individual object fields. It is an interval observation, not
+ * an atomic game snapshot; info.observed_ns is the query's start time and
+ * sample_sequence identifies its baseline frame.
+ *
+ * Reuses the 80/88-byte hazard layouts. Returned kinds, roles and timing remain
+ * unknown, IDENTITY and MECHANICS_VALIDATED are unset, and complete_channels is
+ * zero. The query covers only the pinned location class, not all arena effects.
+ * candidate_count includes dropped_count beyond RS3_MAX_HAZARDS; required is the
+ * stored count. Insufficient capacity returns RS3_E_BUFFER without copying a
+ * partial prefix. out may be NULL when capacity is zero. No input is issued,
+ * no snapshot is modified and no remote addresses escape.
+ */
+RS3_API int32_t rs3_read_scene_locations(rs3_context *context, uint64_t expected_sequence,
+                                         uint32_t radius, rs3_hazard_info *info, uint32_t info_size,
+                                         rs3_hazard *out, uint32_t capacity, uint32_t *required);
 
 #ifdef __cplusplus
 }

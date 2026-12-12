@@ -651,9 +651,9 @@ def changing_value(value, changed_ns, sample_monotonic_ns):
     }
 
 
-def hazards_record(reader):
+def hazards_record(reader, *, info=None, candidates=None):
     """Serialize C candidates; identity/pose evidence does not validate a mechanic."""
-    info = reader.hazard_info
+    info = reader.hazard_info if info is None else info
     kinds = (
         "unknown",
         "green_beam",
@@ -687,7 +687,8 @@ def hazards_record(reader):
         else None
     )
     entries = []
-    for hazard in reader.hazards[: info.count] if available else ():
+    source_entries = reader.hazards if candidates is None else candidates
+    for hazard in source_entries[: info.count] if available else ():
         flags = HazardFlags(hazard.flags)
         is_location = bool(flags & HazardFlags.SCENE_LOCATION)
         entries.append(
@@ -735,7 +736,11 @@ def hazards_record(reader):
         "status": PLAYER_HIT_STATUS_NAMES.get(info.status, "unavailable"),
         "entries": entries,
         "complete": False,
-        "scope": "loaded_npc_registry_candidates",
+        "scope": (
+            "loaded_npc_registry_candidates"
+            if candidates is None
+            else "loaded_scene_location_candidates"
+        ),
         "observed_channels": info.observed_channels,
         "complete_channels": info.complete_channels,
         "unmapped_channels": info.unmapped_channels,
@@ -772,10 +777,43 @@ class SnapshotEvents:
     inventory_changes_lost: int
 
 
+def scene_locations_record(reader, radius):
+    """Acquire raw C scene candidates for a log; never infer a combat role."""
+    start_ns = reader.monotonic_ns()
+    try:
+        info, entries = reader.read_scene_locations(radius)
+    except RuntimeError as error:
+        return {
+            "status": "unavailable",
+            "entries": None,
+            "complete": False,
+            "scope": "loaded_scene_location_candidates",
+            "source": "native_memory",
+            "reason": "native_scene_query_unavailable",
+            "native_error": str(error),
+            "sample_sequence": reader.info.sequence,
+            "radius_tiles": radius,
+            "query_started_ns": start_ns,
+            "query_finished_ns": reader.monotonic_ns(),
+        }
+    record = hazards_record(reader, info=info, candidates=entries)
+    record.update(
+        radius_tiles=radius, query_started_ns=start_ns, query_finished_ns=reader.monotonic_ns()
+    )
+    return record
+
+
 class NativeTelemetry:
     """Samples a native Reader and returns schema-version-1 records."""
 
-    def __init__(self, pid=None, worker_hz=100, library=None, *, reader=None):
+    def __init__(
+        self, pid=None, worker_hz=100, library=None, *, reader=None, scene_location_radius=0
+    ):
+        if type(scene_location_radius) is not int or not 0 <= scene_location_radius <= 24:
+            raise ValueError("Scene location radius must be an integer from 0 to 24")
+        if scene_location_radius and (reader.worker_hz if reader else worker_hz):
+            raise ValueError("Scene location queries require synchronous sampling")
+        self.scene_location_radius = scene_location_radius
         self._owns_reader = reader is None
         self.reader = Reader(pid, worker_hz, library) if reader is None else reader
 
@@ -868,12 +906,17 @@ class NativeTelemetry:
         """Return one telemetry record. include_raw adds the raw variable values."""
         reader = self.reader
         reader.sample()
+        scene_locations = (
+            scene_locations_record(reader, self.scene_location_radius)
+            if self.scene_location_radius
+            else None
+        )
         # Drain independently of frame availability so earlier observations survive.
         events, events_lost = reader.drain_events()
         npc_actions, npc_actions_lost = reader.drain_npc_action_events()
         player_hit_events, player_hit_events_lost = reader.drain_player_hit_events()
         items, item_loss = reader.drain_item_events()
-        return self.record_current(
+        record = self.record_current(
             SnapshotEvents(
                 tuple(events),
                 events_lost,
@@ -886,6 +929,9 @@ class NativeTelemetry:
             ),
             include_raw=include_raw,
         )
+        if scene_locations is not None:
+            record["scene_locations"] = scene_locations
+        return record
 
     def record_current(self, events, *, include_raw=False):
         """Serialize the current C snapshot with no acquisition or queue drain.

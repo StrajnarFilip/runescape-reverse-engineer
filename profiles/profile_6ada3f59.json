@@ -33,6 +33,10 @@
     "npc_entity_vtable_rva": "0x15b3a88",
     "npc_animation_vtable_rva": "0x15b3890",
     "npc_action_stamp_offset": "0xb14",
+    "scene_location_vtable_rva": "0x15b52d8",
+    "scene_location_grid_getter_rva": "0xccf1e0",
+    "scene_location_map_iterator_rva": "0xc219da",
+    "terrain_getter_guard_rva": "0xcdc40f",
     "player_actor_vtable_rva": "0x150d8c8"
   },
   "player_position": {

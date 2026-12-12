@@ -55,6 +55,12 @@ queue loss, list removals and controller events are preserved. `sequence` orders
 records; a missing delta makes the file unsuitable for reconstruction past that
 point. A normally interrupted final line may be incomplete and must be reported.
 
+An opt-in `scene_locations` telemetry channel records raw C-acquired object IDs,
+tiles, query interval, baseline sequence and dropped counts. Kinds, danger and
+timing remain unknown. It is separate from classified hazard candidates and
+does not establish an empty or safe arena. See the
+[scene-location API](../docs/scene-locations.rst) for synchronous acquisition.
+
 `timestamp_ms`, `observed_ns`, `client_logic_tick` and `game_tick` come from the
 source observation when available. `recorded_at_ms` is the time of writing, which
 can be much later for imported historical logs. Unknown source timestamps stay

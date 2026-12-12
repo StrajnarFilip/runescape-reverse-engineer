@@ -1,6 +1,7 @@
 /* P4 fixtures: identity evidence, lifetime, coverage, stale poses and copy-out ABI. */
 #include "fixture.h"
 #include "hazards.h"
+#include "clock.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -51,6 +52,8 @@ static fixture *hazard_fixture(void)
     rs3_snapshot *snapshot = test_fixture->snapshot;
     snapshot->info.status = RS3_AVAILABLE;
     snapshot->info.sequence = 5;
+    snapshot->info.pid = FIXTURE_PID;
+    snapshot->info.process_creation_time = FIXTURE_PROCESS_CREATION_TIME;
     snapshot->info.monotonic_ns = FIXTURE_TIMESTAMP_NS;
     snapshot->combat.scene_epoch = TEST_SCENE;
     snapshot->info.npc_count = 1;
@@ -387,15 +390,17 @@ static void unavailable_samples_clear_and_publish_the_hazard_channel(void)
     rs3_destroy(context);
 }
 
-/** Match the scene chain used by the Compatibility Mode LocList implementation. */
-static void compatibility_scene_beam_tiles_follow_the_live_location_lists(void)
+/** Exercise each independently pinned scene layout through the public hazard snapshot. */
+static void check_scene_beam_tiles(const client_profile *profile)
 {
     const uint64_t manager = 0x900000, map = 0x920000, square = 0x940000, maps = 0x960000,
                    rows = 0x961000, columns = 0x962000, chunk_rows = 0x963000,
                    chunk_refs = 0x964000, chunk = 0x965000, locations = 0x966000,
                    location = 0x967000, config = 0x968000;
-    fixture *sample = fixture_create_for_profile(&profile_compatibility);
+    fixture *sample = fixture_create_for_profile(profile);
     rs3_snapshot *snapshot = sample->snapshot;
+    snapshot->info.pid = FIXTURE_PID;
+    snapshot->info.process_creation_time = FIXTURE_PROCESS_CREATION_TIME;
     snapshot->info.status = RS3_AVAILABLE;
     snapshot->info.npc_count = 1;
     snapshot->info.monotonic_ns = FIXTURE_TIMESTAMP_NS;
@@ -407,13 +412,13 @@ static void compatibility_scene_beam_tiles_follow_the_live_location_lists(void)
     const uint64_t vectors[] = {maps, rows, columns, chunk_rows, chunk_refs, locations};
     for (unsigned index = 0; index < sizeof vectors / sizeof *vectors; index++)
     {
-        fixture_add_block(sample, vectors[index], 0x100);
+        fixture_add_block(sample, vectors[index], vectors[index] == rows ? 99 * 0x18 : 0x100);
     }
     fixture_add_block(sample, chunk, 0x500);
     fixture_add_block(sample, location, 0x190);
     fixture_add_block(sample, config, 0x10);
-    const uint64_t map_iterator = FIXTURE_MODULE_BASE + 0xc219dau;
-    const uint64_t grid_getter = FIXTURE_MODULE_BASE + 0xccf1e0u;
+    const uint64_t map_iterator = FIXTURE_MODULE_BASE + profile->scene_location_map_iterator_rva;
+    const uint64_t grid_getter = FIXTURE_MODULE_BASE + profile->scene_location_grid_getter_rva;
     const unsigned char map_guard[] = {0x48, 0x8b, 0xb1, 0x60, 0x47, 1, 0};
     const unsigned char grid_guard[] = {0x48, 0x8d, 0x81, 0x70, 1, 0, 0, 0xc3};
     fixture_add_block(sample, map_iterator, sizeof map_guard);
@@ -430,7 +435,8 @@ static void compatibility_scene_beam_tiles_follow_the_live_location_lists(void)
     fixture_put_u32(sample, map + 0x14714, TEST_TILE_X / 64);
     fixture_put_u32(sample, map + 0x14718, TEST_TILE_Y / 64);
     fixture_put_u64(sample, map + 0x14760, rows);
-    fixture_put_u64(sample, map + 0x14768, rows + 0x18);
+    /* A real 952-4 normal-world root exposed 99 rows; 64 is a tile width, not a row limit. */
+    fixture_put_u64(sample, map + 0x14768, rows + 99 * 0x18);
     fixture_put_u64(sample, rows, columns);
     fixture_put_u64(sample, rows + 8, columns + 0x18);
     fixture_put_u64(sample, columns + 8, square);
@@ -444,7 +450,7 @@ static void compatibility_scene_beam_tiles_follow_the_live_location_lists(void)
     fixture_put_u64(sample, chunk + 0x310, locations + 0x20);
     fixture_put_u64(sample, locations + 8, location);
     fixture_put_u64(sample, locations + 0x18, location);
-    fixture_put_u64(sample, location, FIXTURE_MODULE_BASE + 0x15b52d8);
+    fixture_put_u64(sample, location, FIXTURE_MODULE_BASE + profile->scene_location_vtable_rva);
     fixture_put_u64(sample, location + 0xd0, config);
     fixture_put_u32(sample, location + 0x170, 1);
     fixture_put_u32(sample, location + 0x174, TEST_TILE_X);
@@ -463,7 +469,7 @@ static void compatibility_scene_beam_tiles_follow_the_live_location_lists(void)
 
     const uint64_t terrain = 0x969000, planes = 0x969400, plane = 0x969500, grid = 0x96a000,
                    vertices_a = 0x96b000, vertices_b = 0x96c000;
-    const uint64_t terrain_getter = FIXTURE_MODULE_BASE + 0xcdc40fu;
+    const uint64_t terrain_getter = FIXTURE_MODULE_BASE + profile->terrain_getter_guard_rva;
     const unsigned char height_guard[] = {0x80, 0xb9, 0x69, 0x01, 0, 0, 0};
     fixture_add_block(sample, terrain_getter, sizeof height_guard);
     memcpy(fixture_bytes(sample, terrain_getter, sizeof height_guard), height_guard,
@@ -493,6 +499,43 @@ static void compatibility_scene_beam_tiles_follow_the_live_location_lists(void)
     hazards_read_telos_beams(sample->context, snapshot, FIXTURE_WORLD);
     assert(snapshot->hazard_info.count == 1 && snapshot->hazards[0].kind == RS3_HAZARD_BLACK_BEAM);
     assert(rs3_hazard_terrain_height(&snapshot->hazards[0], &height) == RS3_OK && height == 4506);
+
+    /* Raw queries retain an unclassified config and never modify the snapshot. */
+    snapshot->info.sequence = 5;
+    snapshot->info.monotonic_ns = rs3_monotonic_ns();
+    snapshot->position = (rs3_position){1, TEST_TILE_X, TEST_TILE_Y, 1};
+    snapshot->combat.scene_epoch = TEST_SCENE;
+    snapshot->combat.scene_state = LAYOUT_IN_GAME_STATE;
+    sample->context->sample_sequence = snapshot->info.sequence;
+    *sample->context->latest_frame = *snapshot;
+    fixture_put_u32(sample, config + 8, 999999);
+    rs3_hazard_info queried_info;
+    rs3_hazard queried[RS3_MAX_HAZARDS];
+    memset(queried, 0x5a, sizeof queried);
+    uint32_t required = 99;
+    assert(rs3_read_scene_locations(sample->context, 5, 8, &queried_info, sizeof queried_info, NULL,
+                                    0, &required) == RS3_E_BUFFER);
+    assert(required == 1 && queried_info.complete_channels == 0);
+    assert(rs3_read_scene_locations(sample->context, 5, 8, &queried_info, sizeof queried_info,
+                                    queried, RS3_MAX_HAZARDS, &required) == RS3_OK);
+    assert(required == 1 && queried[0].config_id == 999999);
+    assert(queried[0].kind == RS3_HAZARD_UNKNOWN);
+    assert(!(queried[0].flags & (RS3_HAZARD_IDENTITY | RS3_HAZARD_MECHANICS_VALIDATED)));
+    assert(queried[0].flags & RS3_HAZARD_SCENE_LOCATION);
+    assert(queried[0].tile.x == TEST_TILE_X && queried[0].tile.y == TEST_TILE_Y);
+    assert(queried_info.sample_sequence == 5 && queried_info.scene_epoch == TEST_SCENE);
+    assert(snapshot->hazards[0].config_id == 103548);
+    assert(rs3_read_scene_locations(sample->context, 4, 8, &queried_info, sizeof queried_info,
+                                    queried, RS3_MAX_HAZARDS, &required) == RS3_E_STATE &&
+           required == 0);
+    assert(rs3_read_scene_locations(sample->context, 5, 0, &queried_info, sizeof queried_info,
+                                    queried, RS3_MAX_HAZARDS, &required) == RS3_E_ARGUMENT);
+    assert(rs3_read_scene_locations(sample->context, 5, 8, &queried_info, sizeof queried_info - 1,
+                                    queried, RS3_MAX_HAZARDS, &required) == RS3_E_ABI);
+    sample->context->latest_frame->info.monotonic_ns -= UINT64_C(1000000000);
+    assert(rs3_read_scene_locations(sample->context, 5, 8, &queried_info, sizeof queried_info,
+                                    queried, RS3_MAX_HAZARDS, &required) == RS3_E_STATE);
+
     snapshot->encounter.stage_raw.value = 2;
     fixture_put_u32(sample, config + 8, 103550);
     hazards_commit(sample->context, snapshot, 1);
@@ -502,7 +545,28 @@ static void compatibility_scene_beam_tiles_follow_the_live_location_lists(void)
     hazards_commit(sample->context, snapshot, 1);
     hazards_read_telos_beams(sample->context, snapshot, FIXTURE_WORLD);
     assert(snapshot->hazard_info.count == 0 && snapshot->hazard_info.reason == RS3_READ_FAILED);
+    fixture_clear_mutation(sample);
+    fixture_put_u32(sample, location + 0x178, TEST_TILE_Y);
+
+    /* A changed loaded guard must suppress every scene-location row. */
+    fixture_bytes(sample, grid_getter, sizeof grid_guard)[0] ^= 1;
+    hazards_commit(sample->context, snapshot, 1);
+    hazards_read_telos_beams(sample->context, snapshot, FIXTURE_WORLD);
+    assert(snapshot->hazard_info.count == 0);
+    fixture_bytes(sample, grid_getter, sizeof grid_guard)[0] ^= 1;
+
+    /* Cached location vectors cannot survive losing the active game scene. */
+    fixture_put_u32(sample, FIXTURE_WORLD + POSITION_CLIENT_STATE_OFFSET, 10);
+    hazards_commit(sample->context, snapshot, 1);
+    hazards_read_telos_beams(sample->context, snapshot, FIXTURE_WORLD);
+    assert(snapshot->hazard_info.count == 0 && snapshot->hazard_info.reason == RS3_READ_FAILED);
     fixture_destroy(sample);
+}
+
+static void supported_scene_beam_tiles_follow_the_location_lists(void)
+{
+    check_scene_beam_tiles(&profile_compatibility);
+    check_scene_beam_tiles(&profile_952_4);
 }
 
 int main(void)
@@ -519,6 +583,6 @@ int main(void)
     RUN_TEST(public_abi_checks_arguments_and_caller_ownership);
     RUN_TEST(frame_wiring_uses_committed_npc_lifetimes);
     RUN_TEST(unavailable_samples_clear_and_publish_the_hazard_channel);
-    RUN_TEST(compatibility_scene_beam_tiles_follow_the_live_location_lists);
+    RUN_TEST(supported_scene_beam_tiles_follow_the_location_lists);
     return 0;
 }

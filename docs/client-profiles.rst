@@ -87,7 +87,7 @@ executable and process lifetime recorded in that log.
 ---------------------
 
 ``profiles/profile_952_4.json`` now supplies a separate acquisition profile.
-The builder checks the two domain callback prefixes, 28 module guards and
+The initial builder checked the two domain callback prefixes, 28 module guards and
 constructor references for relocated data. Three longer function comparisons
 changed beyond the required member accesses; reviewed shorter windows still
 match uniquely. The old hitmark forwarding wrapper was inlined. The new guard
@@ -125,3 +125,11 @@ an ABI change. Static provenance, the earlier lobby-only failed check and the
 successful nearby-NPC acquisition check are recorded in
 ``docs/validation/npc-action-stamp-952-4.json``. Telos-specific coverage and
 protection deadlines remain unvalidated.
+
+The subsequent scene-location port uses its own profile addresses for the
+location class, map iterator, coordinate getter and terrain predicate. It does
+not reuse Compatibility Mode's constants through original-profile RVA aliases.
+The explicit C/Python query also retains unclassified object IDs for later P5
+research and optional decoded attempt logging. Ten normal-world queries acquired
+two stable config/tile pairs with no overflow. See ``docs/scene-locations.rst``
+and ``docs/validation/scene-locations-952-4.json`` for API contracts and limits.

@@ -188,18 +188,6 @@
       "bytes": "488b0d84543d01ff81f0db0000e8917e8b00"
     },
     {
-      "rva": "0xc2884a",
-      "bytes": "4803c64863d18b"
-    },
-    {
-      "rva": "0xcd6090",
-      "bytes": "7406448b40fceb07"
-    },
-    {
-      "rva": "0xce32af",
-      "bytes": "cc405557415748"
-    },
-    {
       "rva": "0xc432e4",
       "bytes": "488d8f10030000"
     },
@@ -214,6 +202,38 @@
     {
       "rva": "0xc1ad38",
       "bytes": "4489657c"
+    },
+    {
+      "rva": "0xcd8264",
+      "bytes": "488d05bdf59000488901"
+    },
+    {
+      "rva": "0xcd94b3",
+      "bytes": "488b81d0000000"
+    },
+    {
+      "rva": "0xcd8340",
+      "bytes": "44899770010000"
+    },
+    {
+      "rva": "0xcd82ea",
+      "bytes": "898774010000"
+    },
+    {
+      "rva": "0xcd82f7",
+      "bytes": "898778010000"
+    },
+    {
+      "rva": "0xcd6350",
+      "bytes": "488d8170010000c3"
+    },
+    {
+      "rva": "0xc28a5a",
+      "bytes": "488bb160470100"
+    },
+    {
+      "rva": "0xce356f",
+      "bytes": "80b96901000000"
     }
   ],
   "variables": {
@@ -536,36 +556,6 @@
         "rva": "0x3692ad",
         "bytes": "488b0d84543d01ff81f0db0000e8917e8b00"
       }
-    },
-    {
-      "previous": {
-        "rva": "0xc219da",
-        "bytes": "4803c64863d18b"
-      },
-      "current": {
-        "rva": "0xc2884a",
-        "bytes": "4803c64863d18b"
-      }
-    },
-    {
-      "previous": {
-        "rva": "0xccf1e0",
-        "bytes": "7406448b40fceb07"
-      },
-      "current": {
-        "rva": "0xcd6090",
-        "bytes": "7406448b40fceb07"
-      }
-    },
-    {
-      "previous": {
-        "rva": "0xcdc40f",
-        "bytes": "cc405557415748"
-      },
-      "current": {
-        "rva": "0xce32af",
-        "bytes": "cc405557415748"
-      }
     }
   ],
   "rva_relocations": [
@@ -626,6 +616,12 @@
       "current": "0x173e738"
     }
   ],
+  "scene_locations": {
+    "scene_location_vtable_rva": "0x15e7828",
+    "scene_location_grid_getter_rva": "0xcd6350",
+    "scene_location_map_iterator_rva": "0xc28a5a",
+    "terrain_getter_guard_rva": "0xce356f"
+  },
   "validation": {
     "acquisition": "Static member-offset comparison; live checks pending",
     "combat_semantics_inherited": false,

@@ -1,6 +1,7 @@
 """Public ABI and binding checks that do not need a running RS3 client."""
 
 import ctypes
+import io
 import time
 import unittest
 from unittest.mock import patch
@@ -9,6 +10,9 @@ from rs3_reader.native import (
     SIZED_STRUCTURES,
     Ability,
     Event,
+    Hazard,
+    HazardFlags,
+    HazardInfo,
     Hit,
     HitState,
     Info,
@@ -32,12 +36,52 @@ ABSENT_PID = 0xFFFFFFFF
 
 @unittest.skipUnless(library_path().is_file(), "Build rs3_native to run ABI tests")
 class NativeLibraryTests(unittest.TestCase):
+    def test_scene_query_records_survive_attempt_log_deltas_without_classification(self):
+        from rs3_reader.bot.telemetry_attempt import TelemetryAttemptLog, read_attempt_records
+
+        info = HazardInfo(status=Status.PARTIAL, count=1, candidate_count=1)
+        entry = Hazard(config_id=999999, flags=HazardFlags.TILE | HazardFlags.SCENE_LOCATION)
+        entry.tile = Position(1, 100, 200, 0)
+        with Reader(pid=ABSENT_PID, worker_hz=0) as reader:
+            telemetry = NativeTelemetry(reader=reader, scene_location_radius=8)
+            with patch.object(reader, "read_scene_locations", return_value=(info, (entry,))):
+                first = telemetry.sample()
+            info.count = 0
+            info.candidate_count = 0
+            with patch.object(reader, "read_scene_locations", return_value=(info, ())):
+                second = telemetry.sample()
+        candidate = first["scene_locations"]["entries"][0]
+        self.assertEqual(candidate["config_id"], 999999)
+        self.assertEqual(candidate["tile"], {"x": 100, "y": 200, "plane": 0})
+        self.assertFalse(candidate["validated"])
+        self.assertFalse(candidate["identity_validated"])
+        self.assertEqual(candidate["kind"], "unknown")
+        self.assertIsNone(candidate["dangerous"])
+        self.assertEqual(second["scene_locations"]["entries"], [])
+        stream = io.StringIO()
+        log = TelemetryAttemptLog(stream)
+        records = [{"telemetry": first}, {"telemetry": second}]
+        for record in records:
+            log.record(record)
+        stream.seek(0)
+        self.assertEqual(list(read_attempt_records(stream)), records)
+
+    def test_scene_query_rejects_invalid_radius_and_unavailable_frame(self):
+        with Reader(pid=ABSENT_PID, worker_hz=0) as reader:
+            sequence = reader.info.sequence
+            for value in (0, 25, -1, True, 1.5, "8"):
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    reader.read_scene_locations(value)
+            with self.assertRaises(RuntimeError):
+                reader.read_scene_locations(8)
+            self.assertEqual(reader.info.sequence, sequence)
+
     def test_current_snapshot_serialization_never_samples_drains_or_closes_borrowed_reader(self):
         from contextlib import ExitStack
 
         with Reader(pid=ABSENT_PID, worker_hz=0) as reader:
             reader.sample()
-            telemetry = NativeTelemetry(reader=reader)
+            telemetry = NativeTelemetry(reader=reader, scene_location_radius=8)
             events = SnapshotEvents((), 1, (), 2, (), 3, (), 4)
             with ExitStack() as stack:
                 calls = [
@@ -55,6 +99,7 @@ class NativeLibraryTests(unittest.TestCase):
                         "drain_player_hit_events",
                         "drain_item_events",
                         "close",
+                        "read_scene_locations",
                     )
                 ]
                 record = telemetry.record_current(events)
