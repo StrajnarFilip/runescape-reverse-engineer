@@ -41,7 +41,7 @@ SECOND_NS = 1_000_000_000
 class InputBackendSelectionTests(unittest.TestCase):
     def test_updated_acquisition_profile_never_constructs_live_controls(self):
         root = Path(__file__).resolve().parents[2]
-        for name in ("profile_951_4.json", "profile_952_4.json"):
+        for name in ("profile_951_4.json", "profile_952_4.json", "profile_952_5.json"):
             profile = json.loads((root / "profiles" / name).read_text())
             with self.subTest(profile=name):
                 self.check_acquisition_profile_refusal(profile["sha256"])

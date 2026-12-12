@@ -18,7 +18,14 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(RS3_PRIMARY_PROFILE "${CMAKE_CURRENT_SOURCE_DIR}/profiles/profile_951_3.json")
 set(RS3_COMPATIBILITY_PROFILE "${CMAKE_CURRENT_SOURCE_DIR}/profiles/profile_6ada3f59.json")
 set(RS3_UPDATED_PROFILE "${CMAKE_CURRENT_SOURCE_DIR}/profiles/profile_951_4.json")
-set(RS3_ADDITIONAL_PROFILE "${CMAKE_CURRENT_SOURCE_DIR}/profiles/profile_952_4.json")
+set(RS3_ADDITIONAL_PROFILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/profiles/profile_952_4.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/profiles/profile_952_5.json"
+)
+set(RS3_ADDITIONAL_PROFILE_ARGUMENTS)
+foreach(profile IN LISTS RS3_ADDITIONAL_PROFILES)
+    list(APPEND RS3_ADDITIONAL_PROFILE_ARGUMENTS --additional-profile "${profile}")
+endforeach()
 set(RS3_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 set(RS3_PROFILE_OUTPUTS
     "${RS3_GENERATED_DIR}/profile_generated.h"
@@ -28,8 +35,8 @@ add_custom_command(
     OUTPUT ${RS3_PROFILE_OUTPUTS}
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/generate_profile.py"
             "${RS3_PRIMARY_PROFILE}" "${RS3_COMPATIBILITY_PROFILE}" "${RS3_UPDATED_PROFILE}" "${RS3_GENERATED_DIR}"
-            --additional-profile "${RS3_ADDITIONAL_PROFILE}"
-    DEPENDS tools/generate_profile.py "${RS3_PRIMARY_PROFILE}" "${RS3_COMPATIBILITY_PROFILE}" "${RS3_UPDATED_PROFILE}" "${RS3_ADDITIONAL_PROFILE}"
+            ${RS3_ADDITIONAL_PROFILE_ARGUMENTS}
+    DEPENDS tools/generate_profile.py "${RS3_PRIMARY_PROFILE}" "${RS3_COMPATIBILITY_PROFILE}" "${RS3_UPDATED_PROFILE}" ${RS3_ADDITIONAL_PROFILES}
     COMMENT "Generating client profile sources"
     VERBATIM
 )

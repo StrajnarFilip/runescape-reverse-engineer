@@ -1,5 +1,23 @@
 # Melee preparation and encounter controls
 
+## 952-5 acquisition check (2026-12-12)
+
+**Observed, read-only:** the independently pinned 952-5 profile acquired 256
+available frames on one process lifetime at War's Retreat, with 10,400 HP and
+120% adrenaline. Inventory/equipment, 169 ability records, 63 displayed labels,
+four configured Ctrl+F prayer chords and raw scene-location tiles were readable.
+The sampled active prayer remained unknown; the key-label check does not prove
+that any prayer activated. No gameplay inputs were sent.
+The role/chord observations are saved in
+`profiles/rotations/observations/current_ui_bindings_952_5.json`; live dispatch
+must continue resolving them from the current C frame.
+
+**Limit:** this is acquisition evidence, not a successful combined opening,
+prayer-check calibration or confirmed cast. Overload and weapon/EoF effect units
+remain unvalidated on this build. The practice runner still rejects it before
+creating controls. Old traces remain scoped to their original executable.
+[Port evidence](../../docs/validation/client-profile-952-5-porting.json)
+
 ## Current account and retained adrenaline (2026-11-17)
 
 **User-confirmed:** the intended account has Relentless 5. Equipped item IDs are

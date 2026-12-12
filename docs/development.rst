@@ -94,7 +94,7 @@ Module              Responsibility
 
 ``tools/generate_profile.py`` turns ``profiles/profile_951_3.json``,
 ``profiles/profile_6ada3f59.json``, ``profiles/profile_951_4.json`` and the additional
-``profiles/profile_952_4.json``
+``profiles/profile_952_4.json`` and ``profiles/profile_952_5.json``
 into ``build/generated/profile_generated.h``
 (``LAYOUT_*``, ``POSITION_*`` and ``PROFILE_*`` macros) and
 ``build/generated/profile_generated.c`` (the ``client_profile`` tables).
@@ -149,8 +149,10 @@ porting report is ``docs/validation/client-profile-951-4-porting.json``. It
 retains the initial unsupported preflight and subsequent read-only acquisition
 checks. ``work/compare_client_code.py`` masks address-dependent instruction
 operands while retaining member offsets. ``work/build_profile_951_4_candidate.py``
-reproduces reviewed 951-4/952-4 profiles from two hash-pinned local PE files
-(``--version`` selects the update). Its output
+reproduces reviewed update profiles from hash-pinned local PE files
+(``--version`` selects the update). The 952-5 recipe additionally requires
+``--adjacent-reference`` with the preserved 952-4 executable to verify all
+49 guarded windows and four supporting functions. Its output
 does not grant combat input permission. The Ghidra ``ExportOriginalFile`` script
 can recover a locally imported PE for comparison; its output stays ignored.
 

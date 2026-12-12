@@ -1,0 +1,728 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-12",
+  "status": "acquisition_observed_combat_unvalidated",
+  "client_version": "952-5",
+  "executable_sha256": "8e09772dd20f3526b7c58775a8b32363064a28200c319ba82dae4222b33e3b2d",
+  "profile_sha256": "c74d4036afe86afea8c35bc4ad73eb496607415358837b8c7ceeb193b6c3da11",
+  "profile_digest_scope": "UTF-8 repository text with LF newlines",
+  "initial_refusal": {
+    "pid": 24280,
+    "process_creation_time": 134415493984578064,
+    "status": 3,
+    "reason": 3,
+    "message": "Unsupported executable SHA-256; offsets not used",
+    "sha256": "8e09772dd20f3526b7c58775a8b32363064a28200c319ba82dae4222b33e3b2d",
+    "player_valid_variables": 0,
+    "npc_count": 0,
+    "automatic_input_sent": false
+  },
+  "static_mapping": {
+    "original_reference_sha256": "fd8afd32f9829b1fb0a953b238c504e75526b7af5e2920120aa027777a358d45",
+    "adjacent_reference_sha256": "3a85003c16ef5cdec79f8d5c22c1f39217c39a36b3ec817f9bbf671356892a52",
+    "guard_count": 49,
+    "function_entry_count": 4,
+    "matched_adjacent_windows": [
+      {
+        "previous": "0x35a90",
+        "current": "0x35a80",
+        "bytes": 62
+      },
+      {
+        "previous": "0x5a74e",
+        "current": "0x5a73e",
+        "bytes": 61
+      },
+      {
+        "previous": "0x321510",
+        "current": "0x321500",
+        "bytes": 60
+      },
+      {
+        "previous": "0x321514",
+        "current": "0x321504",
+        "bytes": 63
+      },
+      {
+        "previous": "0x321527",
+        "current": "0x321517",
+        "bytes": 63
+      },
+      {
+        "previous": "0x32152e",
+        "current": "0x32151e",
+        "bytes": 61
+      },
+      {
+        "previous": "0x32153f",
+        "current": "0x32152f",
+        "bytes": 57
+      },
+      {
+        "previous": "0x321560",
+        "current": "0x321550",
+        "bytes": 62
+      },
+      {
+        "previous": "0x3215ad",
+        "current": "0x32159d",
+        "bytes": 64
+      },
+      {
+        "previous": "0x3215c2",
+        "current": "0x3215b2",
+        "bytes": 62
+      },
+      {
+        "previous": "0x3216a8",
+        "current": "0x321698",
+        "bytes": 64
+      },
+      {
+        "previous": "0x32191c",
+        "current": "0x32190c",
+        "bytes": 59
+      },
+      {
+        "previous": "0x3692ad",
+        "current": "0x36938d",
+        "bytes": 64
+      },
+      {
+        "previous": "0x390a4b",
+        "current": "0x390b3b",
+        "bytes": 64
+      },
+      {
+        "previous": "0x391a25",
+        "current": "0x391b15",
+        "bytes": 62
+      },
+      {
+        "previous": "0x39245f",
+        "current": "0x39254f",
+        "bytes": 63
+      },
+      {
+        "previous": "0x392472",
+        "current": "0x392562",
+        "bytes": 61
+      },
+      {
+        "previous": "0x392da9",
+        "current": "0x392e99",
+        "bytes": 59
+      },
+      {
+        "previous": "0x3c8b00",
+        "current": "0x3c8bf0",
+        "bytes": 61
+      },
+      {
+        "previous": "0x3cb4b9",
+        "current": "0x3cb5a9",
+        "bytes": 64
+      },
+      {
+        "previous": "0x3cb517",
+        "current": "0x3cb607",
+        "bytes": 61
+      },
+      {
+        "previous": "0x3f9a78",
+        "current": "0x3f9b68",
+        "bytes": 62
+      },
+      {
+        "previous": "0x400e66",
+        "current": "0x400f56",
+        "bytes": 61
+      },
+      {
+        "previous": "0x400e90",
+        "current": "0x400f80",
+        "bytes": 63
+      },
+      {
+        "previous": "0x44c530",
+        "current": "0x44c620",
+        "bytes": 62
+      },
+      {
+        "previous": "0x467c00",
+        "current": "0x467cf0",
+        "bytes": 64
+      },
+      {
+        "previous": "0x482870",
+        "current": "0x482960",
+        "bytes": 64
+      },
+      {
+        "previous": "0x482960",
+        "current": "0x482a50",
+        "bytes": 61
+      },
+      {
+        "previous": "0x6ef510",
+        "current": "0x6ef600",
+        "bytes": 64
+      },
+      {
+        "previous": "0x71cf60",
+        "current": "0x71d050",
+        "bytes": 62
+      },
+      {
+        "previous": "0x72619e",
+        "current": "0x72628e",
+        "bytes": 60
+      },
+      {
+        "previous": "0xc0f480",
+        "current": "0xc0f5f0",
+        "bytes": 63
+      },
+      {
+        "previous": "0xc0fc20",
+        "current": "0xc0fd90",
+        "bytes": 64
+      },
+      {
+        "previous": "0xc19836",
+        "current": "0xc199a6",
+        "bytes": 64
+      },
+      {
+        "previous": "0xc19cc0",
+        "current": "0xc19e30",
+        "bytes": 63
+      },
+      {
+        "previous": "0xc1a05b",
+        "current": "0xc1a1cb",
+        "bytes": 64
+      },
+      {
+        "previous": "0xc1a690",
+        "current": "0xc1a800",
+        "bytes": 64
+      },
+      {
+        "previous": "0xc1ad38",
+        "current": "0xc1aea8",
+        "bytes": 62
+      },
+      {
+        "previous": "0xc28a5a",
+        "current": "0xc28bca",
+        "bytes": 63
+      },
+      {
+        "previous": "0xc3dd10",
+        "current": "0xc3de80",
+        "bytes": 64
+      },
+      {
+        "previous": "0xc432e4",
+        "current": "0xc43454",
+        "bytes": 62
+      },
+      {
+        "previous": "0xc57b60",
+        "current": "0xc57cd0",
+        "bytes": 63
+      },
+      {
+        "previous": "0xc78280",
+        "current": "0xc783f0",
+        "bytes": 62
+      },
+      {
+        "previous": "0xcd6350",
+        "current": "0xcd64c0",
+        "bytes": 58
+      },
+      {
+        "previous": "0xcd7720",
+        "current": "0xcd7890",
+        "bytes": 64
+      },
+      {
+        "previous": "0xcd81d0",
+        "current": "0xcd8340",
+        "bytes": 58
+      },
+      {
+        "previous": "0xcd8264",
+        "current": "0xcd83d4",
+        "bytes": 64
+      },
+      {
+        "previous": "0xcd82ea",
+        "current": "0xcd845a",
+        "bytes": 58
+      },
+      {
+        "previous": "0xcd82f7",
+        "current": "0xcd8467",
+        "bytes": 59
+      },
+      {
+        "previous": "0xcd8340",
+        "current": "0xcd84b0",
+        "bytes": 64
+      },
+      {
+        "previous": "0xcd94b3",
+        "current": "0xcd9623",
+        "bytes": 64
+      },
+      {
+        "previous": "0xce3560",
+        "current": "0xce36d0",
+        "bytes": 62
+      },
+      {
+        "previous": "0xce356f",
+        "current": "0xce36df",
+        "bytes": 61
+      }
+    ],
+    "scene_class_references": [
+      {
+        "previous_instruction": "0xcd8264",
+        "current_instruction": "0xcd83d4",
+        "compared_bytes": 64
+      },
+      {
+        "previous_instruction": "0xcd879e",
+        "current_instruction": "0xcd890e",
+        "compared_bytes": 62
+      },
+      {
+        "previous_instruction": "0xcd8b4f",
+        "current_instruction": "0xcd8cbf",
+        "compared_bytes": 57
+      },
+      {
+        "previous_instruction": "0xcd8f11",
+        "current_instruction": "0xcd9081",
+        "compared_bytes": 62
+      },
+      {
+        "previous_instruction": "0xcd91ef",
+        "current_instruction": "0xcd935f",
+        "compared_bytes": 63
+      }
+    ],
+    "data_identities": [
+      {
+        "name": "PRIMARY_MENU_VTABLE_RVA",
+        "previous_rva": "0x15364c8",
+        "current_rva": "0x153fab0",
+        "reference_count": 2
+      },
+      {
+        "name": "MINIMAP_COMPONENT_VTABLE_RVA",
+        "previous_rva": "0x1531208",
+        "current_rva": "0x153a718",
+        "reference_count": 2
+      },
+      {
+        "name": "MINIMAP_SPRITE_VTABLE_RVA",
+        "previous_rva": "0x15de040",
+        "current_rva": "0x15e7708",
+        "reference_count": 2
+      },
+      {
+        "name": "UI_MANAGER_VTABLE_RVA",
+        "previous_rva": "0x15382c8",
+        "current_rva": "0x15418a8",
+        "reference_count": 2
+      },
+      {
+        "name": "UI_LOOKUP_VTABLE_RVA",
+        "previous_rva": "0x15382e8",
+        "current_rva": "0x15418c8",
+        "reference_count": 2
+      },
+      {
+        "name": "UI_TEXT_VTABLE_RVA",
+        "previous_rva": "0x1530678",
+        "current_rva": "0x1539b58",
+        "reference_count": 2
+      },
+      {
+        "name": "LABEL_GRAPHIC_VTABLE_RVA",
+        "previous_rva": "0x1530520",
+        "current_rva": "0x1539a30",
+        "reference_count": 2
+      },
+      {
+        "name": "client_vtable_rva",
+        "previous_rva": "0x15367c0",
+        "current_rva": "0x153fda8",
+        "reference_count": 1
+      },
+      {
+        "name": "player_actor_vtable_rva",
+        "previous_rva": "0x15367e0",
+        "current_rva": "0x153fdc8",
+        "reference_count": 2
+      },
+      {
+        "name": "npc_manager_vtable_rva",
+        "previous_rva": "0x153ae88",
+        "current_rva": "0x1544448",
+        "reference_count": 2
+      },
+      {
+        "name": "npc_entity_vtable_rva",
+        "previous_rva": "0x15dc938",
+        "current_rva": "0x15e5fc8",
+        "reference_count": 1
+      },
+      {
+        "name": "npc_animation_vtable_rva",
+        "previous_rva": "0x15dc740",
+        "current_rva": "0x15e5d38",
+        "reference_count": 1
+      },
+      {
+        "name": "PRIMARY_WALK_ACTION_RVA",
+        "previous_rva": "0x1721920",
+        "current_rva": "0x172b960",
+        "reference_count": 3
+      }
+    ],
+    "scene_locations": {
+      "addresses": {
+        "scene_location_vtable_rva": "0x15e7810",
+        "scene_location_grid_getter_rva": "0xcd64c0",
+        "scene_location_map_iterator_rva": "0xc28bca",
+        "terrain_getter_guard_rva": "0xce36df"
+      },
+      "guards": {
+        "constructor_vtable": {
+          "rva": "0xcd83d4",
+          "bytes": "488d0535f49000488901"
+        },
+        "config_pointer": {
+          "rva": "0xcd9623",
+          "bytes": "488b81d0000000"
+        },
+        "coordinate_plane": {
+          "rva": "0xcd84b0",
+          "bytes": "44899770010000"
+        },
+        "coordinate_x": {
+          "rva": "0xcd845a",
+          "bytes": "898774010000"
+        },
+        "coordinate_y": {
+          "rva": "0xcd8467",
+          "bytes": "898778010000"
+        },
+        "grid_getter": {
+          "rva": "0xcd64c0",
+          "bytes": "488d8170010000c3"
+        },
+        "map_iterator": {
+          "rva": "0xc28bca",
+          "bytes": "488bb160470100"
+        },
+        "terrain_guard": {
+          "rva": "0xce36df",
+          "bytes": "80b96901000000"
+        }
+      },
+      "constructor_rva": "0xcd8340",
+      "terrain_getter_rva": "0xce36d0",
+      "live_validated": false,
+      "telos_mechanics_validated": false
+    },
+    "action_application_stamp": {
+      "actor_component_offset": "0x310",
+      "component_action_slot_offset": "0x788",
+      "slot_sequence_offset": "0x8",
+      "slot_application_stamp_offset": "0x7c",
+      "actor_application_stamp_offset": "0xb14",
+      "component_update_rva": "0xc19e30",
+      "application_rva": "0xc1a800",
+      "guards": {
+        "actor_component": "0xc43454",
+        "constructor_action_slot": "0xc199a6",
+        "application_action_slot": "0xc1a1cb",
+        "application_stamp_store": "0xc1aea8"
+      },
+      "clock_units_live_validated": false,
+      "telos_repeated_attack_live_validated": false
+    },
+    "core_module_guard_count": 25
+  },
+  "live_check": {
+    "pid": 24280,
+    "process_creation_time": 134415493984578064,
+    "retained_unique_samples": 256,
+    "available_samples": 256,
+    "first_sample_sequence": 1,
+    "last_sample_sequence": 399,
+    "player_hp": [
+      10400,
+      10400
+    ],
+    "adrenaline_percent": 120,
+    "player_tile": [
+      3294,
+      10127,
+      0
+    ],
+    "all_camera_flags": [
+      7
+    ],
+    "npc_count_range": [
+      5,
+      5
+    ],
+    "received_ticks": [
+      null,
+      1144
+    ],
+    "native_duration_us": {
+      "minimum": 2149.0,
+      "median": 2350.35,
+      "maximum": 28912.3
+    },
+    "npc_action_events": 2,
+    "stamped_action_events": 2,
+    "queue_loss": 0,
+    "complete_action_labels": 63,
+    "configured_curses": [
+      {
+        "display_bar": 2,
+        "slot": 1,
+        "name": "Deflect Magic",
+        "key": "c-F1",
+        "virtual_key": 112,
+        "modifiers": 1,
+        "item_id": -1,
+        "flags": 15
+      },
+      {
+        "display_bar": 2,
+        "slot": 2,
+        "name": "Deflect Ranged",
+        "key": "c-F2",
+        "virtual_key": 113,
+        "modifiers": 1,
+        "item_id": -1,
+        "flags": 15
+      },
+      {
+        "display_bar": 2,
+        "slot": 3,
+        "name": "Soul Split",
+        "key": "c-F3",
+        "virtual_key": 114,
+        "modifiers": 1,
+        "item_id": -1,
+        "flags": 15
+      },
+      {
+        "display_bar": 2,
+        "slot": 4,
+        "name": "Deflect Melee",
+        "key": "c-F4",
+        "virtual_key": 115,
+        "modifiers": 1,
+        "item_id": -1,
+        "flags": 15
+      }
+    ],
+    "prayer": {
+      "active": 0,
+      "known_mask": 0,
+      "active_mask": 0,
+      "base_level": 99
+    },
+    "inventory": {
+      "status": 1,
+      "reason": 0,
+      "backpack_count": 28,
+      "equipment_count": 19,
+      "ability_count": 169,
+      "flags": 31
+    },
+    "scene_queries": [
+      {
+        "status": 2,
+        "reason": 405,
+        "count": 2,
+        "dropped": 0,
+        "duration_ms": 1.0767,
+        "entries": [
+          {
+            "config_id": 131888,
+            "kind": 0,
+            "flags": 194,
+            "tile": [
+              3298,
+              10126,
+              0
+            ]
+          },
+          {
+            "config_id": 114748,
+            "kind": 0,
+            "flags": 194,
+            "tile": [
+              3304,
+              10125,
+              0
+            ]
+          }
+        ]
+      },
+      {
+        "status": 2,
+        "reason": 405,
+        "count": 2,
+        "dropped": 0,
+        "duration_ms": 0.8272,
+        "entries": [
+          {
+            "config_id": 131888,
+            "kind": 0,
+            "flags": 194,
+            "tile": [
+              3298,
+              10126,
+              0
+            ]
+          },
+          {
+            "config_id": 114748,
+            "kind": 0,
+            "flags": 194,
+            "tile": [
+              3304,
+              10125,
+              0
+            ]
+          }
+        ]
+      },
+      {
+        "status": 2,
+        "reason": 405,
+        "count": 2,
+        "dropped": 0,
+        "duration_ms": 1.0187,
+        "entries": [
+          {
+            "config_id": 131888,
+            "kind": 0,
+            "flags": 194,
+            "tile": [
+              3298,
+              10126,
+              0
+            ]
+          },
+          {
+            "config_id": 114748,
+            "kind": 0,
+            "flags": 194,
+            "tile": [
+              3304,
+              10125,
+              0
+            ]
+          }
+        ]
+      },
+      {
+        "status": 2,
+        "reason": 405,
+        "count": 2,
+        "dropped": 0,
+        "duration_ms": 0.7921,
+        "entries": [
+          {
+            "config_id": 131888,
+            "kind": 0,
+            "flags": 194,
+            "tile": [
+              3298,
+              10126,
+              0
+            ]
+          },
+          {
+            "config_id": 114748,
+            "kind": 0,
+            "flags": 194,
+            "tile": [
+              3304,
+              10125,
+              0
+            ]
+          }
+        ]
+      },
+      {
+        "status": 2,
+        "reason": 405,
+        "count": 2,
+        "dropped": 0,
+        "duration_ms": 1.0125,
+        "entries": [
+          {
+            "config_id": 131888,
+            "kind": 0,
+            "flags": 194,
+            "tile": [
+              3298,
+              10126,
+              0
+            ]
+          },
+          {
+            "config_id": 114748,
+            "kind": 0,
+            "flags": 194,
+            "tile": [
+              3304,
+              10125,
+              0
+            ]
+          }
+        ]
+      }
+    ],
+    "automatic_input_sent": false,
+    "telos_combat": false
+  },
+  "checks": {
+    "ctest_targets_passed": 16,
+    "python_tests_passed": 616,
+    "changed_public_abi": false,
+    "new_profile_fixture_coverage": [
+      "changed loaded guards",
+      "wrong vtable",
+      "cached lobby data invalidation",
+      "repeated same-ID action application and queue loss",
+      "99-row scene traversal and raw location query ownership",
+      "effect endpoints remain raw with unknown units",
+      "runner refuses before creating input controls"
+    ]
+  },
+  "limitations": [
+    "Read-only check outside combat on a stationary player; no throughput guarantee.",
+    "No automatic combat permission or old-build mechanic calibration is inherited.",
+    "Active prayer was unknown; displayed bindings do not prove activation or server protection timing.",
+    "Current-build Telos phase/style semantics, cast outcomes and Soul Split healing attribution remain unverified.",
+    "Scene queries cover one location class; P5 identities and complete incoming-attack coverage remain unfinished."
+  ]
+}

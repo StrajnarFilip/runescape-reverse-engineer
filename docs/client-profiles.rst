@@ -133,3 +133,36 @@ The explicit C/Python query also retains unclassified object IDs for later P5
 research and optional decoded attempt logging. Ten normal-world queries acquired
 two stable config/tile pairs with no overflow. See ``docs/scene-locations.rst``
 and ``docs/validation/scene-locations-952-4.json`` for API contracts and limits.
+
+952-5 acquisition port
+---------------------
+
+The 2026-12-12 executable is 952-5, SHA-256
+``8e09772dd20f3526b7c58775a8b32363064a28200c319ba82dae4222b33e3b2d``.
+``profiles/profile_952_5.json`` pins its own 49 loaded-code guards and relocated
+data. None of the 952-4 guards remain at their old addresses. The builder checks
+the original reference plus the preserved, hash-pinned 952-4 PE: all 49 guarded
+windows and four supporting function entries must have unique matches that
+preserve member accesses. Five constructor references resolve the scene class.
+The previous profiles remain available; the public C ABI is unchanged.
+
+Reproduce the candidate using the two private reference executables::
+
+    python work/build_profile_951_4_candidate.py --reference work/profile-951-3.original.exe --adjacent-reference work/profile-952-4.original.exe --version 952-5 --output work/profile-952-5-candidate.json --evidence work/profile-952-5-evidence.json
+
+The short read-only world check retained 256 available frames across 399 native
+sample sequences, with 10,400 HP, 120% adrenaline, a consistent player tile,
+camera and NPC channels, an advancing received tick and two stamped NPC actions.
+It also read inventory/equipment, 169 ability records, 63 displayed labels and
+the four configured Ctrl+F prayer bindings. Five scene queries returned the same
+two unclassified config/tile pairs with no overflow. Active prayer was unknown
+in this check; readable key labels do not establish prayer activation.
+``profiles/rotations/observations/current_ui_bindings_952_5.json`` retains the
+63 role/chord observations for review. Dispatch must still reread the current
+native label; this historical file grants no input or castability permission.
+
+This evidence supports acquisition only. No inputs or encounter were recorded,
+no server prayer-check deadline was measured, and the runner still refuses the
+build before constructing input controls. Effect units and ability outcomes do
+not inherit older calibration. See
+``docs/validation/client-profile-952-5-porting.json``.

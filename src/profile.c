@@ -12,7 +12,7 @@ int profile_uses_primary_layout(const client_profile *profile)
 
 int profile_has_independent_guards(const client_profile *profile)
 {
-    return profile == &profile_updated || profile == &profile_952_4;
+    return profile == &profile_updated || profile == &profile_952_4 || profile == &profile_952_5;
 }
 
 uint32_t profile_resolve_rva(const client_profile *profile, uint32_t original_rva)

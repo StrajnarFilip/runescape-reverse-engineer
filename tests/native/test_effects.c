@@ -133,7 +133,7 @@ static void profile_and_frame_invalidation(void)
 
 static void acquisition_updates_do_not_inherit_effect_units(void)
 {
-    const client_profile *profiles[] = {&profile_updated, &profile_952_4};
+    const client_profile *profiles[] = {&profile_updated, &profile_952_4, &profile_952_5};
     const uint32_t variables[] = {3732u, 8301u, 7092u};
     const uint32_t effect_ids[] = {RS3_EFFECT_OVERLOAD, RS3_EFFECT_IGNEOUS_SHOWDOWN_COOLDOWN,
                                    RS3_EFFECT_DRAGON_SCIMITAR};

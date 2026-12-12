@@ -2,8 +2,8 @@ Native scene locations
 ======================
 
 The C DLL can acquire scene-location candidates independently of NPCs. The
-952-4 port pins the location class and its coordinate/config accessors with
-loaded-code signatures. Compatibility Mode retains its own addresses. The
+952-4 and 952-5 profiles pin the location class and its coordinate/config
+accessors independently. Compatibility Mode retains its own addresses. The
 original and 951-4 profiles remain unmapped for this channel.
 
 Known P1-P3 beam IDs still enter the ordinary hazard snapshot when active Telos
@@ -73,3 +73,5 @@ torn coordinates, changed guards, scene loss, stale frames and caller ownership.
 
 See ``docs/validation/scene-locations-952-4.json``. No Telos encounter, P5 beam,
 hazard damage area, cleanse or successful movement was validated by this check.
+The later 952-5 world check also read two stable config/tile pairs; its separate
+static mappings and limits are in ``docs/validation/client-profile-952-5-porting.json``.

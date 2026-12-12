@@ -73,6 +73,8 @@ extern const client_profile profile_compatibility;
 extern const client_profile profile_updated;
 /** 952-4 acquisition profile; combat semantics require separate live evidence. */
 extern const client_profile profile_952_4;
+/** 952-5 acquisition profile; combat semantics require separate live evidence. */
+extern const client_profile profile_952_5;
 /** Variable IDs in enum rs3_variable order. */
 extern const uint32_t profile_variable_ids[RS3_VARIABLE_COUNT];
 

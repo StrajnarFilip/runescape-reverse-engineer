@@ -240,6 +240,7 @@ static void updated_profiles_reject_changed_guards_and_original_vtables(void)
 {
     check_update_guards_and_lobby(&profile_updated);
     check_update_guards_and_lobby(&profile_952_4);
+    check_update_guards_and_lobby(&profile_952_5);
 }
 
 int main(void)

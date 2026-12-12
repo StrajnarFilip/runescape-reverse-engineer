@@ -567,6 +567,7 @@ static void supported_scene_beam_tiles_follow_the_location_lists(void)
 {
     check_scene_beam_tiles(&profile_compatibility);
     check_scene_beam_tiles(&profile_952_4);
+    check_scene_beam_tiles(&profile_952_5);
 }
 
 int main(void)

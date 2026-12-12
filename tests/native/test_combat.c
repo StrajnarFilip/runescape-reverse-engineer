@@ -186,6 +186,7 @@ static void reports_applied_actions_with_stamps(void)
 {
     check_applied_actions_with_stamps(&profile_compatibility);
     check_applied_actions_with_stamps(&profile_952_4);
+    check_applied_actions_with_stamps(&profile_952_5);
 }
 
 static void reports_sequence_changes_without_stamps(void)

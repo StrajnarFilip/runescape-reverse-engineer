@@ -16,12 +16,13 @@ class ProfileGenerationTests(unittest.TestCase):
         self.compatibility = json.loads((ROOT / "profiles/profile_6ada3f59.json").read_text())
         self.updated = json.loads((ROOT / "profiles/profile_951_4.json").read_text())
         self.additional = json.loads((ROOT / "profiles/profile_952_4.json").read_text())
+        self.latest = json.loads((ROOT / "profiles/profile_952_5.json").read_text())
 
-    def generate(self, additional):
+    def generate(self, additional, *others):
         return generator["generate"](
             *(
                 json.dumps(row).encode()
-                for row in (self.primary, self.compatibility, self.updated, additional)
+                for row in (self.primary, self.compatibility, self.updated, additional, *others)
             )
         )
 
@@ -32,6 +33,18 @@ class ProfileGenerationTests(unittest.TestCase):
         self.assertIn("const client_profile profile_952_4", source)
         self.assertIn(".code_overrides = update_952_4_code_overrides", source)
         self.assertIn(".code_overrides = updated_code_overrides", source)
+
+    def test_multiple_additional_updates_keep_their_own_guards(self):
+        header, source = self.generate(self.additional, self.latest)
+        self.assertIn(self.additional["sha256"], header)
+        self.assertIn(self.latest["sha256"], header)
+        self.assertIn("const client_profile profile_952_4", source)
+        self.assertIn("const client_profile profile_952_5", source)
+        self.assertIn(".code_overrides = update_952_5_code_overrides", source)
+        duplicate = copy.deepcopy(self.latest)
+        duplicate["sha256"] = self.additional["sha256"]
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            self.generate(self.additional, duplicate)
 
     def test_additional_update_rejects_changed_layout_or_duplicate_identity(self):
         for field in ("layout", "variable", "identity", "identifier"):
