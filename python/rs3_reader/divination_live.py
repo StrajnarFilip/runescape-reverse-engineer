@@ -6,6 +6,7 @@ import ctypes
 import math
 import time
 from ctypes import wintypes
+from typing import NamedTuple
 
 from . import native
 from .divination_home import find_button, preset_four
@@ -44,6 +45,7 @@ BANK_HEIGHT = 741
 CHEST_TILE = (2886, 3535)
 BANK_LANDING = (2899, 3544)
 BANK_RADIUS = 4
+RIFT_INTERACTION_RADIUS = 5
 LODESTONES = {
     "A": native.Lodestone.AL_KHARID,
     "B": native.Lodestone.BURTHORPE,
@@ -77,6 +79,10 @@ class BlockedError(RuntimeError):
     """A valid observation cannot advance the current step."""
 
 
+class PointerMovedError(BlockedError):
+    """The user moved the pointer before a scene or interface click."""
+
+
 def as_tile(position):
     """Return a two-dimensional tile after plane and validity checks by the caller."""
     return position.x, position.y
@@ -98,8 +104,22 @@ def require_lodestone(reader, key):
         raise RuntimeError(f"Lodestone {key} is locked")
 
 
+class HarvestTarget(NamedTuple):
+    """Sort by enrichment, then wisp before spring, then fine-position distance."""
+
+    priority: tuple[bool, bool]
+    distance_squared: float
+    instance: int
+    index: int
+
+    @property
+    def enriched(self):
+        """True for both the wisp and spring forms of an enriched source."""
+        return not self.priority[0]
+
+
 def candidates(reader, site):
-    """Rank current, same-world wisps before springs, nearest first in each group."""
+    """Rank valid local targets, with every enriched source ahead of ordinary ones."""
     found = []
     spatial = reader.spatial
     names = site.names
@@ -122,7 +142,8 @@ def candidates(reader, site):
             continue
         dx = pose.fine_x - spatial.player.fine_x
         dy = pose.fine_z - spatial.player.fine_z
-        found.append((name.endswith("spring"), dx * dx + dy * dy, npc.instance_id, index))
+        priority = (not name.startswith("enriched "), name.endswith("spring"))
+        found.append(HarvestTarget(priority, dx * dx + dy * dy, npc.instance_id, index))
     return sorted(found)
 
 
@@ -170,9 +191,10 @@ class Game:
         finally:
             self.dpi(self.old_dpi)
 
-    def progress(self):
+    def progress(self, *, local_retry=False):
         """Start a new minute after a confirmed change or a recovery attempt."""
         self.recover_at = time.monotonic() + RECOVERY_SECONDS
+        self.local_retry = local_retry
 
     def _check_stop(self):
         if self.pressed(STOP_KEY) < 0:
@@ -314,7 +336,7 @@ class Game:
             self._free()
         cursor = wintypes.POINT()
         if not self.cursor(ctypes.byref(cursor)) or (cursor.x, cursor.y) != point:
-            raise BlockedError("Pointer moved during targeting")
+            raise PointerMovedError("Pointer moved during targeting")
         pointer = self.reader.pointer_walk
         if (
             not pointer.valid
@@ -519,29 +541,34 @@ class Game:
         """Try the centre of the static two-by-two rift, then its component tiles."""
         x, y = site.rift
         tiles = [(x + dx, y + dy) for dx in range(2) for dy in range(2)]
-        if distance(self.refresh(), site.rift) > 5:
+        if distance(self.refresh(), site.rift) > RIFT_INTERACTION_RADIUS:
             self.walk(site.rift, 4)
         height = site.height or self.reader.spatial.player.fine_height
         self._object(tiles, [height, height + 80, height - 80], RIFT)
 
-    def harvest(self, site):
-        """Reproject moving targets and try other visible wisps before any spring."""
+    def harvest(self, site, *, enriched_only=False):
+        """Return the clicked target. A mid-harvest upgrade must never click an ordinary NPC."""
         self.refresh()
         self._free()
-        for _, _, instance, _ in candidates(self.reader, site):
+        for target in candidates(self.reader, site):
+            if enriched_only and not target.enriched:
+                break
             for offset in (380, 240, 520, 100):
-                index = next(
-                    (idx for _, _, uid, idx in candidates(self.reader, site) if uid == instance),
+                current = next(
+                    (t for t in candidates(self.reader, site) if t.instance == target.instance),
                     None,
                 )
-                if index is None:
+                if current is None or (target.enriched and not current.enriched):
                     break
+                index = current.index
                 point = self._project(None, offset, index)
                 if point is None or self._hover(point) != HARVEST:
                     continue
                 if not any(
-                    uid == instance and idx == index
-                    for _, _, uid, idx in candidates(self.reader, site)
+                    t.instance == current.instance
+                    and t.index == index
+                    and t.enriched == current.enriched
+                    for t in candidates(self.reader, site)
                 ):
                     break
                 new = self._project(None, offset, index)
@@ -552,6 +579,6 @@ class Game:
                         as_tile(self.reader.npc_spatial[index].tile),
                         flush=True,
                     )
-                    self._click(point, instance)
-                    return True
-        return False
+                    self._click(point, target.instance)
+                    return current
+        return None

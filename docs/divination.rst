@@ -27,15 +27,18 @@ pauses. Select a specific client with ``--pid ID``.
 Recovering from interruptions
 -----------------------------
 
-The trainer waits for 60 seconds of foreground time without progress before
-forcing the destination teleport, even when the character is closer than the
-lodestone. It then plans a fresh walk to the rift and resumes the interrupted
-step. A partially converted pack stays in the conversion step. Recovery during
-bank preparation returns to Burthorpe. The script keeps the completed cycle count.
+After 60 seconds of foreground time without progress the trainer checks the
+current tile. It retries in place at the colony or walks back if the character
+is at least as close as the lodestone on the surface. It uses the destination
+lodestone when farther away, on another plane, when the walk fails, or after
+another stalled minute following local recovery. It keeps the cycle count and
+finishes partially converted packs. Bank recovery returns to Burthorpe.
 
 Increasing the target energy or memory count during harvesting, reducing the
 memory count during conversion, and moving closer to the walking destination
-are progress. Repeated clicks do not reset the minute. If the player leaves
+are progress. Repeated clicks do not reset the minute. Moving the pointer
+cancels a pending click. Backpack checks continue so an ongoing harvest or
+conversion can finish normally. If the player leaves
 the colony, the log records the tile, plane and interface flags. Returning and
 making progress before the deadline avoids the teleport. Failed recovery
 attempts are spaced at least a minute apart. A stale reader, process change
@@ -130,8 +133,13 @@ camera projection, including the viewport scale and screen origin. Hover
 action numbers identify action classes. They cannot identify every occluder.
 Keep unrelated dialogs closed and zoom out if no walkable ground is visible.
 
-``divination_live.py`` tries same-world wisps in order of distance, then
-springs. It rechecks the instance and screen point after hovering. Backpack
+``divination_live.py`` tries enriched wisps, enriched springs, ordinary wisps
+and ordinary springs in that order. It tries the nearest first in each group.
+When an enriched target appears during ordinary harvesting, it tries to switch
+without waiting for a stall. It keeps the current harvest if no enriched
+target passes the hover checks. It rechecks the instance and screen point
+after hovering. If a target occupies the last walking tile, the trainer can
+start harvesting within five tiles of the rift. Backpack
 changes confirm harvesting. A stack counts as one slot and urns count too.
 When all 28 slots are occupied, the trainer projects the static rift and
 waits until ordinary and enriched memories are both gone. It retries stalled

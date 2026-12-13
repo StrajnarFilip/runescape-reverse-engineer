@@ -21,17 +21,29 @@ from rs3_reader.divination import (
 from rs3_reader.divination_home import home_button, preset_four
 from rs3_reader.divination_live import (
     BANK_LANDING,
+    HARVEST,
     REQUIRED_POSE,
     STOP_KEY,
     BlockedError,
     Game,
+    HarvestTarget,
+    PointerMovedError,
     StopRequestedError,
     bank_open,
     candidates,
 )
-from rs3_reader.divination_path import GRID, SurfaceMap, _locations, _surface, route
+from rs3_reader.divination_path import (
+    GRID,
+    RouteUnavailableError,
+    SurfaceMap,
+    _locations,
+    _surface,
+    route,
+)
 
 SITE = select_site(99)
+ORDINARY = HarvestTarget((True, False), 1, 1, 0)
+ENRICHED = HarvestTarget((False, True), 4, 2, 1)
 
 
 def reader_fixture():
@@ -100,7 +112,7 @@ class RecoveryTests(unittest.TestCase):
         self.current = goal
         return goal
 
-    def test_departure_forces_teleport_and_finishes_partial_conversion(self):
+    def test_nearby_departure_walks_back_and_finishes_partial_conversion(self):
         game = self.game
         slot = game.reader.items[0]
         slot.item_id, slot.quantity = SITE.enriched, 1
@@ -108,11 +120,121 @@ class RecoveryTests(unittest.TestCase):
         self.current = (SITE.rift[0] + 21, SITE.rift[1])
         game.convert.side_effect = lambda site: setattr(slot, "item_id", -1)
         run_step(game, SITE, partial(train_phase, game, SITE, converting=True))
-        self.assertEqual(self.arrivals, [(60, "Y")])
-        game.teleport.assert_called_once_with("Y", SITE.landing)
+        self.assertAlmostEqual(self.now, 60.25)
+        game.teleport.assert_not_called()
         game.walk.assert_called_once_with(SITE.rift, 4)
         game.convert.assert_called_once_with(SITE)
         game.harvest.assert_not_called()
+
+    def test_failed_local_walk_falls_back_to_the_lodestone(self):
+        game = self.game
+        self.current = (SITE.rift[0] + 30, SITE.rift[1])
+        game.harvest.side_effect = self.gain
+
+        def walk(goal, radius):
+            if not self.arrivals:
+                raise RouteUnavailableError("No accessible route")
+            return self.walk(goal, radius)
+
+        game.walk.side_effect = walk
+        run_step(game, SITE, partial(train_phase, game, SITE, converting=False, first_gain=True))
+        self.assertEqual(self.arrivals, [(60, "Y")])
+        self.assertEqual(game.walk.call_count, 2)
+
+    def test_pointer_interruption_during_travel_replans_without_teleport(self):
+        game = self.game
+        self.current = (SITE.rift[0] + 30, SITE.rift[1])
+        game.walk.side_effect = [PointerMovedError("Pointer moved"), SITE.rift]
+        run_step(game, SITE, partial(travel, game, SITE))
+        game.teleport.assert_not_called()
+        self.assertEqual(game.walk.call_count, 2)
+        self.assertEqual(self.now, 1)
+
+    def test_spring_on_last_walking_tile_does_not_force_recovery(self):
+        game = self.game
+        self.current = (2323, 3069)
+
+        def walk(goal, radius):
+            self.current = (2286, 3052)
+            raise BlockedError("Final tile covered by a spring")
+
+        game.walk.side_effect = walk
+        with patch("rs3_reader.divination.candidates", return_value=[ENRICHED]):
+            run_step(game, SITE, partial(travel, game, SITE))
+        game.walk.assert_called_once_with(SITE.rift, 4)
+        game.teleport.assert_not_called()
+        self.assertEqual(self.now, 0)
+
+    def test_interrupted_harvest_still_detects_a_full_backpack(self):
+        game = self.game
+        game.harvest.side_effect = PointerMovedError("Pointer moved")
+
+        def update():
+            if self.now >= 0.5:
+                for item in game.reader.items:
+                    item.item_id, item.quantity = SITE.enriched, 1
+            return self.refresh()
+
+        game.refresh = update
+        run_step(game, SITE, partial(train_phase, game, SITE, converting=False))
+        self.assertEqual(self.now, 0.5)
+        game.teleport.assert_not_called()
+        game.harvest.assert_called_once()
+
+    def test_pointer_interruption_keeps_checking_conversion_progress(self):
+        game = self.game
+        slot = game.reader.items[0]
+        slot.item_id, slot.quantity = SITE.enriched, 26
+
+        def update():
+            slot.quantity = max(0, 26 - int(self.now / 3))
+            if not slot.quantity:
+                slot.item_id = -1
+            return self.refresh()
+
+        game.refresh = update
+        game.convert.side_effect = [PointerMovedError("Pointer moved"), None]
+        run_step(game, SITE, partial(train_phase, game, SITE, converting=True))
+        self.assertEqual(self.now, 78)
+        game.teleport.assert_not_called()
+        game.walk.assert_not_called()
+
+    def test_enriched_spawn_interrupts_ordinary_harvest_only_once(self):
+        game = self.game
+        clicks = []
+
+        def harvest(site, *, enriched_only=False):
+            clicks.append((self.now, enriched_only))
+            return ENRICHED if enriched_only else ORDINARY
+
+        def update():
+            energy = game.reader.items[0]
+            energy.item_id, energy.quantity = SITE.energy, 1 + int(self.now)
+            if self.now >= 10:
+                for item in game.reader.items[1:]:
+                    item.item_id, item.quantity = SITE.memory, 1
+            return self.refresh()
+
+        def targets(reader, site):
+            return [ENRICHED, ORDINARY] if 3 <= self.now < 7 else [ORDINARY]
+
+        game.harvest.side_effect = harvest
+        game.refresh = update
+        with patch("rs3_reader.divination.candidates", side_effect=targets):
+            run_step(game, SITE, partial(train_phase, game, SITE, converting=False))
+        self.assertEqual(clicks, [(0, False), (3, True), (7.25, False)])
+        game.teleport.assert_not_called()
+
+    def test_enriched_only_probe_never_clicks_ordinary_fallback(self):
+        game = self.game
+        game._project = Mock(side_effect=lambda tile, height, index: (10 + index, 10))
+        game._hover = Mock(side_effect=lambda point: HARVEST if point[0] == 10 else 23)
+        game._click = Mock()
+        with patch("rs3_reader.divination_live.candidates", return_value=[ENRICHED, ORDINARY]):
+            self.assertIsNone(Game.harvest(game, SITE, enriched_only=True))
+            game._click.assert_not_called()
+            self.assertEqual(Game.harvest(game, SITE), ORDINARY)
+        game._click.assert_called_once_with((10, 10), ORDINARY.instance)
 
     def test_brilliant_route_check_only_teleports_and_walks(self):
         site = select_site(80)
@@ -151,7 +273,7 @@ class RecoveryTests(unittest.TestCase):
     def gain(self, site):
         item = self.game.reader.items[0]
         item.item_id, item.quantity = site.energy, 5
-        return True
+        return ORDINARY
 
     def test_confirmed_gain_restarts_timer_but_clicks_do_not(self):
         site = select_site(20)
@@ -164,16 +286,16 @@ class RecoveryTests(unittest.TestCase):
                     item.item_id, item.quantity = target.memory, 1
             elif self.now >= 24:
                 self.gain(target)
-            return True
+            return ORDINARY
 
         game.harvest.side_effect = harvest
         run_step(game, site, partial(train_phase, game, site, converting=False))
-        self.assertEqual(self.arrivals, [(84.25, "V")])
+        self.assertEqual(self.arrivals, [(144.25, "V")])
 
     def test_timeout_preserves_elapsed_time_across_focus_loss(self):
         game = self.game
         game._focused = lambda: not (20 <= self.now < 140)
-        self.current = (SITE.rift[0] + 50, SITE.rift[1])
+        self.current = BANK_LANDING
         game.harvest.side_effect = self.gain
         run_step(game, SITE, partial(train_phase, game, SITE, converting=False, first_gain=True))
         self.assertEqual(len(self.arrivals), 1)
@@ -191,6 +313,7 @@ class RecoveryTests(unittest.TestCase):
 
     def test_f12_interrupts_active_recovery(self):
         game = self.game
+        self.current = BANK_LANDING
         game.pressed = lambda key: -1 if key == STOP_KEY and self.now >= 61 else 0
         game.teleport.side_effect = lambda key, landing: game.pause(10)
         with self.assertRaises(StopRequestedError):
@@ -287,7 +410,7 @@ class RecoveryTests(unittest.TestCase):
             else:
                 for item in game.reader.items:
                     item.item_id, item.quantity = site.memory, 1
-            return True
+            return ORDINARY
 
         def convert(site):
             actions.append(("convert", site.name))
@@ -395,12 +518,12 @@ class RecoveryTests(unittest.TestCase):
             if self.now >= 12:
                 log = game.reader.items[1]
                 log.item_id, log.quantity = 1511, 1
-            return True
+            return ORDINARY
 
         game.harvest.side_effect = harvest
         site = select_site(40)
         run_step(game, site, partial(train_phase, game, site, converting=False, first_gain=True))
-        self.assertEqual(self.arrivals, [(60, "Alt+F")])
+        self.assertEqual(self.arrivals, [(120, "Alt+F")])
         self.assertEqual(backpack(game.reader, site), Pack(2, 0, 5))
 
 
@@ -532,18 +655,19 @@ class DivinationTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             select_site(94, "incandescent")
 
-    def test_nearest_wisp_before_spring(self):
+    def test_enrichment_then_wisp_then_distance_within_each_group(self):
         reader = reader_fixture()
-        reader.info.npc_count = reader.spatial.npc_count = 7
+        reader.info.npc_count = reader.spatial.npc_count = 8
         for index, (name, offset) in enumerate(
             (
                 ("Incandescent spring", 1),
                 ("Incandescent wisp", 5),
                 ("Enriched incandescent wisp", 2),
-                ("Gleaming wisp", 1),
+                ("Enriched incandescent spring", 6),
                 ("Incandescent wisp", 1),
                 ("Incandescent wisp", 1),
                 ("Will o' the wisp", 1),
+                ("Enriched incandescent spring", 1),
             )
         ):
             npc, pose = reader.npcs[index], reader.npc_spatial[index]
@@ -554,9 +678,9 @@ class DivinationTests(unittest.TestCase):
             pose.fine_x = offset * 512
         reader.npc_spatial[4].valid_mask = native.SpatialFlags.TILE
         reader.npc_spatial[5].instance_id = 50
-        self.assertEqual([entry[-1] for entry in candidates(reader, SITE)], [2, 1, 0])
+        self.assertEqual([entry.index for entry in candidates(reader, SITE)], [2, 7, 3, 1, 0])
         reader.npc_spatial[2].tile.plane = 1
-        self.assertEqual([entry[-1] for entry in candidates(reader, SITE)], [1, 0])
+        self.assertEqual([entry.index for entry in candidates(reader, SITE)], [7, 3, 1, 0])
 
     def test_full_with_urn_and_stacked_energy(self):
         reader = reader_fixture()

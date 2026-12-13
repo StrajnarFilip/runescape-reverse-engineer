@@ -15,10 +15,12 @@ from .divination_live import (
     BANK_LANDING,
     LANDING_RADIUS,
     LODESTONES,
+    RIFT_INTERACTION_RADIUS,
     BlockedError,
     FocusLostError,
     Game,
     NoProgressError,
+    PointerMovedError,
     StopRequestedError,
     as_tile,
     bank_open,
@@ -70,6 +72,8 @@ SITES = (
     Site(95, "incandescent", (2281, 3047), 29324, 29395, 29406, "Y", (2529, 3094), 567),
 )
 RETRY_SECONDS = 12
+ENRICHED_RETRY_SECONDS = 2
+POINTER_RETRY_SECONDS = 1
 POLL_SECONDS = 0.25
 COLONY_RADIUS = 20
 SITE_RADIUS = 4
@@ -148,6 +152,31 @@ def needs_teleport(position, site, plane=0):
     return bool(plane or distance(position, site.rift) > distance(site.landing, site.rift))
 
 
+def approach_colony(game, site):
+    """Accept an in-range colony when a harvest target covers the final walking tile."""
+
+    def in_range(position):
+        return (
+            not game.reader.position.plane
+            and distance(position, site.rift) <= RIFT_INTERACTION_RADIUS
+            and candidates(game.reader, site)
+        )
+
+    current = game.refresh()
+    if in_range(current):
+        return current
+    try:
+        return game.walk(site.rift, SITE_RADIUS)
+    except PointerMovedError:
+        raise
+    except (BlockedError, RouteUnavailableError):
+        current = game.refresh()
+        if not in_range(current):
+            raise
+        print(f"Colony in range at {current}. Leaving the final tile occupied.", flush=True)
+        return current
+
+
 def travel(game, site):
     """Select travel once. A detour on foot never triggers another teleport."""
     current = game.refresh()
@@ -155,20 +184,40 @@ def travel(game, site):
         game.teleport(site.key, site.landing)
     elif game.reader.lodestone_open:
         game.close_network()
-    game.walk(site.rift, SITE_RADIUS)
+    approach_colony(game, site)
 
 
 def run_step(game, site, operation, *, banking=False, from_lodestone=False):
-    """Retry the same step after a focus pause or a confirmed lodestone return."""
+    """Recheck the current tile and try local recovery before a distant lodestone."""
     game.progress()
     step = "teleport" if from_lodestone else "active"
+    pointer_moved = False
     while True:
         try:
+            if pointer_moved:
+                game.pause(POINTER_RETRY_SECONDS)
+                pointer_moved = False
             if step == "blocked":
                 # The foreground clock still runs. Keep checking F12 and session validity.
                 game.pause(POLL_SECONDS)
                 game.refresh()
                 continue
+            if step == "recover":
+                current = game.refresh()
+                if needs_teleport(current, site, game.reader.position.plane):
+                    step = "teleport"
+                else:
+                    print(f"Recovering locally from {current}", flush=True)
+                    step = "walk_back"
+            if step == "walk_back":
+                current = game.refresh()
+                if game.reader.lodestone_open:
+                    game.close_network()
+                if distance(current, site.rift) > SITE_RADIUS:
+                    approach_colony(game, site)
+                # One more stalled minute without a gain warrants a full teleport.
+                game.progress(local_retry=True)
+                step = "active"
             if step == "teleport":
                 if banking:
                     game.teleport("B", BANK_LANDING)
@@ -177,7 +226,7 @@ def run_step(game, site, operation, *, banking=False, from_lodestone=False):
                     game.teleport(site.key, site.landing)
                     step = "return"
             if step == "return":
-                game.walk(site.rift, SITE_RADIUS)
+                approach_colony(game, site)
                 step = "active"
                 game.progress()
             return operation()
@@ -186,7 +235,14 @@ def run_step(game, site, operation, *, banking=False, from_lodestone=False):
             print("Paused while unfocused. F12 stops the trainer.", flush=True)
             game.wait_for_focus()
             print("Focus restored, rechecking state", flush=True)
+        except PointerMovedError:
+            # Never reuse a projected pixel after the user takes the mouse.
+            pointer_moved = True
         except (BlockedError, ButtonUnavailableError, RouteUnavailableError) as error:
+            if step == "walk_back":
+                print(f"Walk back failed ({error}). Using {site.key}.", flush=True)
+                step = "teleport"
+                continue
             print(f"Waiting for recovery after {error}", flush=True)
             step = "blocked"
         except NoProgressError as error:
@@ -194,11 +250,12 @@ def run_step(game, site, operation, *, banking=False, from_lodestone=False):
                 raise
             if not banking and (not site.key or not site.landing):
                 raise RuntimeError(f"No recovery lodestone for {site.name}") from error
-            key = "B" if banking else site.key
-            print(f"{error}. Recovering via lodestone {key}", flush=True)
-            # One attempt per minute even if the network or teleport fails.
+            print(f"{error}. Rechecking recovery route.", flush=True)
+            if banking or game.local_retry or step in ("walk_back", "teleport"):
+                step = "teleport"
+            else:
+                step = "recover"
             game.progress()
-            step = "teleport"
 
 
 def check_route(game, name):
@@ -211,9 +268,9 @@ def check_route(game, name):
     if game.reader.position.plane or distance(position, site.landing) > LANDING_RADIUS:
         arrival = run_step(game, site, game.refresh, from_lodestone=True)
     else:
-        arrival = run_step(game, site, partial(game.walk, site.rift, SITE_RADIUS))
+        arrival = run_step(game, site, partial(approach_colony, game, site))
     remaining = distance(arrival, site.rift)
-    if game.reader.position.plane or remaining > SITE_RADIUS:
+    if game.reader.position.plane or remaining > RIFT_INTERACTION_RADIUS:
         raise RuntimeError(f"Arrival at {site.name} could not be confirmed")
     print(
         f"Arrived at {arrival}, {remaining} tiles from {site.name} rift, "
@@ -226,6 +283,8 @@ def train_phase(game, site, *, converting, first_gain=False, auto_advance=False)
     """Retry local interactions while only confirmed inventory changes reset recovery."""
     before = None
     retry_at = 0.0
+    enriched_retry_at = 0.0
+    active_enriched = None
     interruption = None
     while True:
         current = game.refresh()
@@ -273,15 +332,39 @@ def train_phase(game, site, *, converting, first_gain=False, auto_advance=False)
                     print(f"Harvest confirmed {pack}", flush=True)
                     return
         before = pack
-        if time.monotonic() >= retry_at:
-            if converting:
-                print(f"Converting {pack.memories} memories", flush=True)
-                game.convert(site)
-                retry_at = time.monotonic() + RETRY_SECONDS
-            elif game.harvest(site):
-                retry_at = time.monotonic() + RETRY_SECONDS
+        now = time.monotonic()
+        try:
+            if now >= retry_at:
+                if converting:
+                    print(f"Converting {pack.memories} memories", flush=True)
+                    game.convert(site)
+                    retry_at = time.monotonic() + RETRY_SECONDS
+                else:
+                    target = game.harvest(site)
+                    active_enriched = target.instance if target and target.enriched else None
+                    retry_at = time.monotonic() + (RETRY_SECONDS if target else 1)
+                    enriched_retry_at = time.monotonic() + ENRICHED_RETRY_SECONDS
+            elif not converting and now >= enriched_retry_at:
+                # Upgrade a productive ordinary harvest without waiting for it to stall.
+                enriched = {t.instance for t in candidates(game.reader, site) if t.enriched}
+                if enriched and active_enriched not in enriched:
+                    target = game.harvest(site, enriched_only=True)
+                    enriched_retry_at = time.monotonic() + ENRICHED_RETRY_SECONDS
+                    if target:
+                        active_enriched = target.instance
+                        retry_at = time.monotonic() + RETRY_SECONDS
+                elif active_enriched is not None and not enriched:
+                    active_enriched = None
+                    retry_at = now
+        except (BlockedError, RouteUnavailableError) as error:
+            # Continue reading the pack even when a click was blocked. A previous action
+            # may still be gathering or converting while the user moves the pointer.
+            print(f"Rechecking inventory after {error}", flush=True)
+            if isinstance(error, PointerMovedError):
+                retry_at = time.monotonic() + POINTER_RETRY_SECONDS
             else:
-                retry_at = time.monotonic() + 1
+                retry_at = time.monotonic() + RETRY_SECONDS
+            enriched_retry_at = retry_at
         game.pause(POLL_SECONDS)
 
 

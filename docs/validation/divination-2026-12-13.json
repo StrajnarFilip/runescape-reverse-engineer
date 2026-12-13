@@ -24,6 +24,18 @@
     "level": 95,
     "wisp": 18171,
     "spring": 18194,
+    "enriched_spring": 18195,
+    "enriched_priority": {
+      "replayed_candidate_lists": 250,
+      "enriched_ranked_first": 250,
+      "live_start": [2286, 3052, 0],
+      "selected_spring": [2282, 3057, 0],
+      "first_three_memories": {"ordinary": 1, "enriched": 2},
+      "energy_gain_at_third_memory": 9,
+      "memories_at_full_pack": 26,
+      "memories_after_conversion": 0,
+      "next_enriched_spring_harvest_confirmed": true
+    },
     "energy": 29324,
     "memory": 29395,
     "enriched_memory": 29406,
