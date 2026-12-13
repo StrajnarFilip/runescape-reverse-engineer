@@ -3,8 +3,8 @@ Divination trainer
 
 The level 95 Incandescent colony is the first route tested end to end.
 Use the December Compatibility Mode client, the local game cache, the English
-interface and the rebuilt x64 DLL. Keep Burthorpe and Yanille unlocked, the
-minimap H visible, and the bank's numbered preset grid available. Preset 4
+interface and the rebuilt x64 DLL. Keep the minimap H visible and the bank's
+numbered preset grid available. Burthorpe is used for bank trips. Preset 4
 should leave an empty backpack. Set the rift's preferred conversion mode in
 game. The trainer uses the existing Convert memories action.
 
@@ -44,23 +44,33 @@ or unconfigured destination still stops input.
 Starting and resuming
 ---------------------
 
-* A fresh run opens the Lodestone Network using the visible H, confirms its
-  attachment, then presses B. The script walks to Burthorpe's chest if it
+* Before banking, the trainer reads the account's lodestone activations and
+  chooses the highest configured tier within the base level whose destination
+  is unlocked. If Yanille is locked at 95, it tries Brilliant via Al Kharid,
+  then Lustrous via Canifis, continuing down the table as needed. If the
+  activation data is unavailable or no eligible destination is unlocked,
+  automatic training stops before banking. A failed teleport does not change
+  which destinations count as unlocked.
+* A fresh run away from the colony clicks the visible H, confirms that the
+  network is open and presses B. The script walks to Burthorpe's chest if it
   starts closer than the bank lodestone. An already open bank can be used
   directly. Once the bank is open, it finds the numbered buttons, clicks
   preset 4 and waits for closure and an empty backpack. An empty backpack
   alone cannot prove every piece of equipment was available.
-* A nearby player with the selected tier's memories or energy is treated as
-  resuming an existing trip. Use ``--resume`` to skip banking explicitly when
+* If the reader sees a matching wisp or spring at the selected colony and the
+  player is nearby, the trainer skips banking even with an empty backpack.
+  Nearby players with that tier's memories or energy also skip banking while
+  waiting for a spawn. Use ``--resume`` to skip banking explicitly when
   already prepared, including partway through the walk with an empty pack.
   A player at least as close to the rift as the destination lodestone on
   plane 0 walks directly. Distance uses eight-direction tile steps.
-* The trainer selects the highest unlocked tier with a configured route.
-  It checks the base level while harvesting and after conversion. When a new tier unlocks, it
-  finishes converting any memories at the old rift, reloads preset 4 at
-  Burthorpe and travels to the new colony. This also applies after starting
+* The trainer rechecks the level and activations while harvesting and after
+  conversion. When a higher tier becomes reachable, it finishes converting
+  any memories at the old rift, reloads preset 4 at Burthorpe and travels
+  to the new colony. This also applies after starting
   with ``--resume``. Levels within one tier leave the trip uninterrupted.
-  Use ``--site incandescent`` to stay at a specific eligible colony.
+  Use ``--site brilliant`` to cap the choice at a specific eligible colony.
+  Lower tiers remain available if its lodestone is locked.
 * ``--run --test-trip`` is a bounded integration check. Start at the selected
   rift. It fills any remaining slots, converts, banks, returns and stops
   sending input after the first observed harvest gain.
@@ -68,7 +78,7 @@ Starting and resuming
   It goes to Al Kharid even when the player starts closer to the rift, unless
   already at the lodestone. It then walks to the Brilliant colony and stops
   before harvesting. This mode skips banking. Use ``--site`` to select another
-  unlocked destination.
+  unlocked destination. Explicit route tests require the named lodestone.
 
 Configured destinations
 -----------------------
@@ -88,10 +98,9 @@ Level Colony       Lodestone           Shortcut
 95–99 Incandescent Yanille             Y
 ===== ============ =================== ========
 
-At levels 85 and 90 the trainer stays at Brilliant. Automatic selection skips
-Radiant on Dragontooth Island and Luminous behind the Sophanem gates. At 95,
-it converts remaining Brilliant memories and reloads preset 4 before the
-Yanille trip.
+Automatic selection skips Radiant on Dragontooth Island and Luminous behind
+the Sophanem gates. With Al Kharid unlocked, the trainer stays at Brilliant
+through level 94. At 95, it moves to Incandescent if Yanille is unlocked.
 
 Incandescent completed an automated bank-to-colony test. Brilliant completed
 an automated walk from Al Kharid with five targets in range at arrival. A missing

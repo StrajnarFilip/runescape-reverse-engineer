@@ -19,7 +19,13 @@ static void failed_sample_clears_every_field(void)
     fixture *test_fixture = fixture_create();
     rs3_snapshot *snapshot = test_fixture->snapshot;
     attach_to_current_process(test_fixture, PROCESS_QUERY_INFORMATION | PROCESS_VM_READ);
+    const uint32_t lodestone_varp = 3u;
+    fixture_add_block(test_fixture, FIXTURE_EXTRA_VARIABLES, FIXTURE_VARIABLE_NODE_BYTES);
+    fixture_put_variable(test_fixture, FIXTURE_PLAYER_TABLE, FIXTURE_EXTRA_VARIABLES,
+                         lodestone_varp, RS3_LODESTONE_DRAYNOR);
     assert(rs3_sample(test_fixture->context, snapshot) == RS3_OK);
+    assert(rs3_copy_latest(test_fixture->context, snapshot) == RS3_OK);
+    assert(rs3_snapshot_lodestone_unlocks(snapshot) == RS3_LODESTONE_DRAYNOR);
     assert(snapshot->player.valid_variables != 0);
     assert(rs3_snapshot_divination_base_level(snapshot) == 54);
 
@@ -29,6 +35,7 @@ static void failed_sample_clears_every_field(void)
     assert(snapshot->info.reason == RS3_READ_FAILED);
     assert(snapshot->player.valid_variables == 0);
     assert(rs3_snapshot_divination_base_level(snapshot) == 0);
+    assert(rs3_snapshot_lodestone_unlocks(snapshot) == -1);
     assert(snapshot->info.npc_count == 0 && snapshot->info.hit_count == 0);
     assert(test_fixture->context->hit_event_sequence == 1);
     fixture_destroy(test_fixture);

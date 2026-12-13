@@ -15,6 +15,7 @@ from rs3_reader.divination import (
     select_site,
     train,
     train_phase,
+    training_site,
     travel,
 )
 from rs3_reader.divination_home import home_button, preset_four
@@ -46,6 +47,7 @@ def reader_fixture():
         interface_info=native.InterfaceInfo(),
         interfaces=(native.InterfaceObservation * 1)(),
         lodestone_open=False,
+        lodestone_unlocks=native.Lodestone(sum(native.Lodestone)),
     )
     reader.interface_info.interface_count = 1
     reader.spatial.player.valid_mask = REQUIRED_POSE
@@ -70,6 +72,7 @@ class RecoveryTests(unittest.TestCase):
         self.game = Game.__new__(Game)
         self.game.reader = reader_fixture()
         self.game.deadline = 500.0
+        self.game.recover_at = float("inf")
         self.game._focused = lambda: True
         self.game.pressed = lambda key: 0
         self.game.refresh = self.refresh
@@ -347,6 +350,41 @@ class RecoveryTests(unittest.TestCase):
             ],
         )
 
+    def test_locked_yanille_does_not_interrupt_brilliant_at_level_95(self):
+        self.game.reader.lodestone_unlocks &= ~native.Lodestone.YANILLE
+        actions = self._run_level_change(94, 95, "harvest")
+        self.assertEqual(
+            actions,
+            [("harvest", "brilliant")] + [("harvest", "brilliant"), ("convert", "brilliant")] * 2,
+        )
+
+    def test_recovery_uses_the_unlocked_fallback(self):
+        game = self.game
+        game.reader.lodestone_unlocks = native.Lodestone.CANIFIS
+        site = training_site(game.reader)
+        game.harvest.side_effect = self.gain
+        run_step(game, site, partial(train_phase, game, site, converting=False, first_gain=True))
+        self.assertEqual(self.arrivals, [(60, "Alt+C")])
+        game.harvest.assert_called_once_with(select_site(70))
+
+    def test_locked_teleport_is_rejected_before_opening_network(self):
+        game = self.game
+        game.reader.lodestone_unlocks = native.Lodestone.AL_KHARID
+        with patch("rs3_reader.divination_live.find_button") as find:
+            with self.assertRaisesRegex(RuntimeError, "Y is locked"):
+                run_step(game, SITE, partial(Game.teleport, game, "Y", SITE.landing))
+        find.assert_not_called()
+        game.teleport.assert_not_called()
+
+    def test_shortcut_rechecks_activation_after_opening_network(self):
+        game = self.game
+        game.reader.lodestone_open = True
+        game.reader.lodestone_unlocks = native.Lodestone.AL_KHARID
+        game.keyboard = Mock()
+        with self.assertRaisesRegex(RuntimeError, "Y is locked"):
+            game._interface_key("Y")
+        game.keyboard.tap.assert_not_called()
+
     def test_unrelated_log_does_not_confirm_harvest_or_reset_timeout(self):
         game = self.game
         self.current = select_site(40).rift
@@ -367,6 +405,92 @@ class RecoveryTests(unittest.TestCase):
 
 
 class DivinationTests(unittest.TestCase):
+    def test_fallback_descends_through_all_eligible_routes(self):
+        reader = reader_fixture()
+        # Ashdale and Burthorpe have flags but neither is a training destination.
+        reader.lodestone_unlocks = native.Lodestone.BURTHORPE | native.Lodestone.ASHDALE
+        for flag, level in (
+            (native.Lodestone.DRAYNOR, 1),
+            (native.Lodestone.FALADOR, 10),
+            (native.Lodestone.VARROCK, 20),
+            (native.Lodestone.SEERS_VILLAGE, 30),
+            (native.Lodestone.FREMENNIK, 40),
+            (native.Lodestone.KARAMJA, 50),
+            (native.Lodestone.OO_GLOG, 60),
+            (native.Lodestone.CANIFIS, 70),
+            (native.Lodestone.AL_KHARID, 80),
+            (native.Lodestone.YANILLE, 95),
+        ):
+            reader.lodestone_unlocks |= flag
+            self.assertEqual(training_site(reader).level, level)
+        reader.lodestone_unlocks = native.Lodestone.YANILLE | native.Lodestone.FALADOR
+        reader.divination_level = 94
+        self.assertEqual(training_site(reader).name, "flickering")
+        reader.divination_level = 99
+        self.assertEqual(training_site(reader, "glowing").name, "flickering")
+
+    def test_unknown_or_no_eligible_unlocks_stop_before_banking(self):
+        for flags, error in (
+            (None, "activations unavailable"),
+            (native.Lodestone(0), "No unlocked"),
+            (native.Lodestone.BURTHORPE | native.Lodestone.ASHDALE, "No unlocked"),
+        ):
+            game = Mock(reader=reader_fixture())
+            game.reader.lodestone_unlocks = flags
+            with self.assertRaisesRegex(RuntimeError, error):
+                train(game, None, False, 1, False)
+            game.prepare.assert_not_called()
+            game.teleport.assert_not_called()
+
+    def test_empty_backpack_at_selected_colony_skips_bank(self):
+        for kind, network in (("wisp", False), ("spring", False), ("wisp", True)):
+            with self.subTest(kind=kind, network=network):
+                reader = reader_fixture()
+                reader.lodestone_unlocks = native.Lodestone.AL_KHARID
+                reader.lodestone_open = network
+                site = select_site(80)
+                reader.position = native.Position(1, *site.rift, 0)
+                reader.info.npc_count = reader.spatial.npc_count = 1
+                npc, pose = reader.npcs[0], reader.npc_spatial[0]
+                npc.name = f"Brilliant {kind}".encode()
+                npc.instance_id = pose.instance_id = 1
+                pose.valid_mask = REQUIRED_POSE
+                pose.tile = reader.position
+                game = Mock(reader=reader)
+                game.refresh.return_value = site.rift
+                with patch("rs3_reader.divination.train_phase") as phase:
+                    train(game, None, False, 1, False)
+                game.prepare.assert_not_called()
+                game.teleport.assert_not_called()
+                self.assertEqual(game.close_network.call_count, int(network))
+                self.assertEqual(phase.call_args_list[0].args, (game, site))
+                self.assertFalse(phase.call_args_list[0].kwargs["converting"])
+
+    def test_fresh_run_banks_once_and_uses_highest_activated_destination(self):
+        game = Mock(reader=reader_fixture())
+        game.reader.lodestone_unlocks = (
+            native.Lodestone.BURTHORPE | native.Lodestone.KARAMJA | native.Lodestone.FALADOR
+        )
+        game.refresh.return_value = BANK_LANDING
+        with patch("rs3_reader.divination.train_phase"):
+            train(game, None, False, 2, False)
+        game.prepare.assert_called_once()
+        game.teleport.assert_called_once_with("K", select_site(50).landing)
+
+    def test_unrelated_wisp_does_not_skip_preset(self):
+        reader = reader_fixture()
+        reader.info.npc_count = reader.spatial.npc_count = 1
+        npc, pose = reader.npcs[0], reader.npc_spatial[0]
+        npc.name = b"Will o' the wisp"
+        npc.instance_id = pose.instance_id = 1
+        pose.valid_mask = REQUIRED_POSE
+        pose.tile = reader.position
+        game = Mock(reader=reader)
+        game.refresh.return_value = SITE.rift
+        with patch("rs3_reader.divination.train_phase"):
+            train(game, None, False, 1, False)
+        game.prepare.assert_called_once()
+
     def test_observed_colony_shortcuts_and_memories(self):
         for level, key, landing, memory, enriched in (
             (10, "F", (2967, 3403), 29385, 29396),

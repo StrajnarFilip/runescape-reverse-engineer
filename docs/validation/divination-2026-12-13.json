@@ -8,6 +8,18 @@
     "bank": {"component": 728, "child": 517},
     "lodestone_network": {"component": 772, "child": 1092}
   },
+  "lodestone_activations": {
+    "source": "VarPlayer 3, object variants and single-bit definitions in cache archive 2 group 69",
+    "varbits_by_shortcut": {
+      "A": 28, "B": 30, "D": 32, "F": 34, "S": 37, "V": 39, "Y": 40,
+      "Alt+C": 18523, "Alt+F": 18525, "K": 18526, "O": 18527
+    },
+    "stable_live_samples": 10,
+    "training_destinations_active": 10,
+    "burthorpe_active": true,
+    "ashdale": {"varbit": 22430, "active": false, "confirmed_by_user_tooltip": true},
+    "offline_selection": {"levels": 99, "unlock_combinations": 1024, "mismatches": 0}
+  },
   "incandescent": {
     "level": 95,
     "wisp": 18171,
@@ -145,6 +157,7 @@
     "One uninterrupted level 95 test trip after calibration, not a long-duration run.",
     "The numeric 4 key left the bank open and cleared equipment in calibration. The final script clicks the visible preset and the equipment was restored.",
     "Other colonies and additional physical display configurations lack end-to-end live validation.",
-    "Focus pause, recovery, F12 and level transitions were exercised with simulated time and client state."
+    "Focus pause, recovery, F12 and level transitions were exercised with simulated time and client state.",
+    "All training lodestones were active on this account. Fallbacks and empty-backpack starts were simulated."
   ]
 }

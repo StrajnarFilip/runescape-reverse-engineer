@@ -119,6 +119,17 @@ for detached and -1 for unknown. Python exposes these as
 ``Reader.divination_level`` and ``Reader.lodestone_open`` with ``None`` for
 unknown. The bank still uses the existing ``RS3_UI_BANK_PRESET`` observation.
 See `Divination <divination.rst>`_ for the live checks and limitations.
+
+``rs3_snapshot_lodestone_unlocks`` returns the activated ``enum rs3_lodestone``
+flags for the ten training destinations, Burthorpe and Ashdale. The Python
+equivalent is ``Reader.lodestone_unlocks``, a ``Lodestone`` bit mask. Check for
+``None`` (C returns -1) before testing a bit such as ``Lodestone.YANILLE``.
+Zero is a valid observation with all tracked destinations locked. Opening
+the network is unnecessary. The reader samples VarPlayer 3 twice in the
+captured player table, checks the table header again and masks unrelated
+bits. The installed cache's lodestone object variants and archive 2 group 69
+identify the flags. The inactive variants offer the Activate action.
+
 The original executable additionally provides optional local-player hitmarks
 through ``rs3/combat.h``, with an independent event cursor and explicit overflow
 count. See `Prayer timing <prayer-flick.rst#local-player-hitmarks>`_ for layouts,

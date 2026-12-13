@@ -15,9 +15,9 @@
  */
 int player_decode_statistics(rs3_context *context, uint64_t client_address, rs3_snapshot *snapshot);
 
-/** Reads every enum rs3_variable value from the player and client variable tables. */
+/** Reads player and client variables and optional lodestone activations into one frame. */
 int player_read_variables(rs3_context *context, uint64_t player_address, uint64_t client_address,
-                          rs3_player *player);
+                          rs3_snapshot *snapshot);
 
 /** Rejects implausible life points and adrenaline values. */
 int player_check_plausibility(rs3_context *context, const rs3_player *player);

@@ -14,6 +14,7 @@ from .divination_home import ButtonUnavailableError
 from .divination_live import (
     BANK_LANDING,
     LANDING_RADIUS,
+    LODESTONES,
     BlockedError,
     FocusLostError,
     Game,
@@ -22,6 +23,7 @@ from .divination_live import (
     as_tile,
     bank_open,
     candidates,
+    require_lodestone,
 )
 from .divination_path import RouteUnavailableError, SurfaceMap, Tile, distance
 
@@ -74,7 +76,7 @@ SITE_RADIUS = 4
 
 
 def select_site(level, name=None):
-    """Choose the highest reachable tier, or a specific level-eligible colony by name."""
+    """Find a nominal tier before applying the current account's lodestone flags."""
     if not level or not 1 <= level <= 99:
         raise RuntimeError("Divination base level unavailable")
     for site in reversed(SITES):
@@ -83,6 +85,21 @@ def select_site(level, name=None):
         if name == site.name or (name is None and site.key and site.landing):
             return site
     raise RuntimeError(f"Colony {name} is unavailable at level {level}")
+
+
+def training_site(reader, name=None):
+    """Choose the highest activated route up to the preferred or level-selected tier."""
+    preferred = select_site(reader.divination_level, name)
+    if not preferred.key:
+        # Explicit local-only sites have no travel or recovery shortcut.
+        return preferred
+    unlocks = reader.lodestone_unlocks
+    if unlocks is None:
+        raise RuntimeError("Lodestone activations unavailable")
+    for site in reversed(SITES):
+        if site.level <= preferred.level and site.landing and unlocks & LODESTONES[site.key]:
+            return site
+    raise RuntimeError(f"No unlocked Divination lodestone through {preferred.name}")
 
 
 @dataclass(frozen=True)
@@ -136,6 +153,8 @@ def travel(game, site):
     current = game.refresh()
     if needs_teleport(current, site, game.reader.position.plane):
         game.teleport(site.key, site.landing)
+    elif game.reader.lodestone_open:
+        game.close_network()
     game.walk(site.rift, SITE_RADIUS)
 
 
@@ -185,9 +204,10 @@ def run_step(game, site, operation, *, banking=False, from_lodestone=False):
 def check_route(game, name):
     """Make one trip from the selected lodestone, stopping before any colony action."""
     position = run_step(game, None, game.refresh)
-    site = select_site(game.reader.divination_level, name)
+    site = select_site(game.reader.divination_level, name) if name else training_site(game.reader)
     if not site.key or not site.landing:
         raise RuntimeError(f"No recorded lodestone for {site.name}")
+    require_lodestone(game.reader, site.key)
     if game.reader.position.plane or distance(position, site.landing) > LANDING_RADIUS:
         arrival = run_step(game, site, game.refresh, from_lodestone=True)
     else:
@@ -226,7 +246,7 @@ def train_phase(game, site, *, converting, first_gain=False, auto_advance=False)
             continue
 
         pack = backpack(game.reader, site)
-        if not converting and auto_advance and select_site(game.reader.divination_level) != site:
+        if not converting and auto_advance and training_site(game.reader) != site:
             print(f"New colony unlocked with {pack.memories} memories left", flush=True)
             return
         if converting and not pack.memories:
@@ -270,6 +290,7 @@ def begin_trip(game, site, *, resume=False):
     if not resume:
         if not site.landing or not site.key:
             raise RuntimeError(f"No recorded lodestone for {site.name}. Stopping before banking.")
+        require_lodestone(game.reader, site.key)
         run_step(game, site, game.prepare, banking=True)
         if backpack(game.reader, site).used:
             raise RuntimeError("Preset 4 did not produce the expected empty backpack")
@@ -279,22 +300,24 @@ def begin_trip(game, site, *, resume=False):
 def train(game, name, resume, cycles, test_trip):
     """Gather and convert, starting a fresh trip whenever the selected tier changes."""
     run_step(game, None, game.refresh)
-    site = select_site(game.reader.divination_level, name)
+    site = training_site(game.reader, name)
+    preferred = select_site(game.reader.divination_level, name)
+    if site != preferred:
+        print(f"Lodestone {preferred.key} locked. Using {site.name} ({site.key}).", flush=True)
     position = as_tile(game.reader.position)
     pack = backpack(game.reader, site)
-    # Existing training supplies near the rift indicate an interrupted session.
-    # Let that trip finish instead of taking unconverted memories back to the bank.
+    # A live wisp or spring at the selected rift also identifies a fresh, empty-pack start.
+    # Existing supplies still cover an interrupted walk or a gap between spawns.
     if (
         not test_trip
         and not resume
         and not game.reader.position.plane
         and not bank_open(game.reader)
-        and not game.reader.lodestone_open
-        and (pack.memories or pack.energy)
+        and (pack.memories or pack.energy or candidates(game.reader, site))
         and distance(position, site.rift)
         <= (distance(site.landing, site.rift) if site.landing else SITE_RADIUS)
     ):
-        print("Resuming the nearby colony with existing supplies", flush=True)
+        print(f"Already near {site.name}. Skipping the bank.", flush=True)
         resume = True
     if test_trip:
         if distance(as_tile(game.reader.position), site.rift) > SITE_RADIUS:
@@ -316,14 +339,14 @@ def train(game, name, resume, cycles, test_trip):
         run_step(game, site, gather)
         if test_trip:
             return
-        next_site = select_site(game.reader.divination_level, name)
+        next_site = training_site(game.reader, name)
         if next_site == site or backpack(game.reader, site).memories:
             run_step(game, site, partial(train_phase, game, site, converting=True))
             completed += 1
             if cycles and completed >= cycles:
                 return
             # Conversion itself can award the XP that unlocks the next tier.
-            next_site = select_site(game.reader.divination_level, name)
+            next_site = training_site(game.reader, name)
         if next_site != site:
             print(f"Banking before moving from {site.name} to {next_site.name}", flush=True)
             site = next_site
@@ -335,7 +358,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pid", type=int)
     parser.add_argument(
-        "--site", choices=[site.name for site in SITES], help="stay at this unlocked colony"
+        "--site",
+        choices=[site.name for site in SITES],
+        help="prefer this tier or a lower unlocked route",
     )
     parser.add_argument("--run", action="store_true", help="enable foreground input, F12 stops")
     parser.add_argument("--resume", action="store_true", help="preset already loaded, skip bank")
@@ -363,7 +388,11 @@ def main(argv=None):
             reader.sample()
             if not reader.position.valid:
                 raise RuntimeError(native.decode_text(reader.info.message) or "No player tile")
-            site = select_site(reader.divination_level, args.site)
+            site = (
+                select_site(reader.divination_level, args.site)
+                if args.test_route and args.site
+                else training_site(reader, args.site)
+            )
             print(
                 reader.client_version(),
                 "level",

@@ -79,6 +79,7 @@ static void copy_frame(rs3_snapshot *destination, const rs3_snapshot *source)
     destination->info = source->info;
     destination->player = source->player;
     destination->divination_base_level = source->divination_base_level;
+    destination->lodestone_unlocks = source->lodestone_unlocks;
     destination->lodestone_open = source->lodestone_open;
     destination->interface_info = source->interface_info;
     memcpy(destination->interfaces, source->interfaces,
@@ -132,6 +133,7 @@ static void clear_unavailable_frame(rs3_context *context, rs3_snapshot *snapshot
 
     memset(&snapshot->player, 0, sizeof snapshot->player);
     snapshot->divination_base_level = 0;
+    snapshot->lodestone_unlocks = -1;
     snapshot->player.gcd_reason = RS3_NOT_SET;
     interface_clear(snapshot);
     effects_clear(snapshot);
@@ -200,6 +202,7 @@ static void sample_and_publish(rs3_context *context, rs3_snapshot *snapshot)
     memset(&snapshot->info, 0, sizeof snapshot->info);
     memset(&snapshot->player, 0, sizeof snapshot->player);
     snapshot->divination_base_level = 0;
+    snapshot->lodestone_unlocks = -1;
     interface_clear(snapshot);
     effects_clear(snapshot);
     snapshot->position = (rs3_position){0};

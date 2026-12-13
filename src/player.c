@@ -14,6 +14,13 @@
 #define MAX_LIFE_POINTS           1000000
 #define MAX_ADRENALINE_TENTHS     10000
 #define MAX_GLOBAL_COOLDOWN_TICKS 10000
+#define LODESTONE_VARP            3u
+
+static const uint32_t tracked_lodestones =
+    RS3_LODESTONE_AL_KHARID | RS3_LODESTONE_BURTHORPE | RS3_LODESTONE_DRAYNOR |
+    RS3_LODESTONE_FALADOR | RS3_LODESTONE_SEERS_VILLAGE | RS3_LODESTONE_VARROCK |
+    RS3_LODESTONE_YANILLE | RS3_LODESTONE_CANIFIS | RS3_LODESTONE_FREMENNIK |
+    RS3_LODESTONE_KARAMJA | RS3_LODESTONE_OO_GLOG | RS3_LODESTONE_ASHDALE;
 
 static int variable_is_valid(const rs3_player *player, unsigned variable)
 {
@@ -84,9 +91,28 @@ int player_decode_statistics(rs3_context *context, uint64_t client_address, rs3_
     return 1;
 }
 
-int player_read_variables(rs3_context *context, uint64_t player_address, uint64_t client_address,
-                          rs3_player *player)
+/** Cache group 69 maps the lodestone object variants to single bits of this player word. */
+static int32_t read_lodestone_unlocks(rs3_context *context, uint64_t player_address,
+                                      const variable_table *table)
 {
+    int64_t first, second;
+    int present;
+    if (!variable_table_find(context, table, LODESTONE_VARP, &first, &present) || !present ||
+        first < INT32_MIN || first > UINT32_MAX ||
+        !variable_table_find(context, table, LODESTONE_VARP, &second, &present) || !present ||
+        first != second ||
+        !variable_table_unchanged(context, player_address + LAYOUT_PLAYER_VARIABLE_TABLE_OFFSET,
+                                  table))
+    {
+        return -1;
+    }
+    return (int32_t)((uint32_t)first & tracked_lodestones);
+}
+
+int player_read_variables(rs3_context *context, uint64_t player_address, uint64_t client_address,
+                          rs3_snapshot *snapshot)
+{
+    rs3_player *player = &snapshot->player;
     variable_table player_table;
     variable_table client_table;
     if (!variable_table_open(context, player_address + LAYOUT_PLAYER_VARIABLE_TABLE_OFFSET,
@@ -94,6 +120,7 @@ int player_read_variables(rs3_context *context, uint64_t player_address, uint64_
     {
         return 0;
     }
+    snapshot->lodestone_unlocks = read_lodestone_unlocks(context, player_address, &player_table);
     /* Read the player-domain variables before opening the client table. */
     for (unsigned pass = 0; pass < 2; pass++)
     {

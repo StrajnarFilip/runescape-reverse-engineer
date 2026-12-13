@@ -128,6 +128,16 @@ int32_t rs3_snapshot_player(const rs3_snapshot *snapshot, rs3_player *out, uint3
     return copy_record(&snapshot->player, sizeof *out, out, out_size);
 }
 
+int32_t rs3_snapshot_lodestone_unlocks(const rs3_snapshot *snapshot)
+{
+    if (snapshot == NULL ||
+        (snapshot->info.status != RS3_AVAILABLE && snapshot->info.status != RS3_PARTIAL))
+    {
+        return -1;
+    }
+    return snapshot->lodestone_unlocks;
+}
+
 int32_t rs3_snapshot_lodestone_open(const rs3_snapshot *snapshot)
 {
     if (snapshot == NULL ||

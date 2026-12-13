@@ -89,8 +89,41 @@ static void optional_divination_base_level(void)
     fixture_destroy(sample);
 }
 
+static void optional_lodestone_unlocks(void)
+{
+    const uint32_t lodestone_varp = 3u;
+    const uint64_t node = FIXTURE_EXTRA_VARIABLES;
+    fixture *sample = fixture_create();
+    assert(rs3_snapshot_lodestone_unlocks(NULL) == -1);
+    assert(fixture_decode(sample));
+    assert(rs3_snapshot_lodestone_unlocks(sample->snapshot) == -1);
+
+    fixture_add_block(sample, node, FIXTURE_VARIABLE_NODE_BYTES);
+    fixture_put_variable(sample, FIXTURE_PLAYER_TABLE, node, lodestone_varp, 0);
+    assert(fixture_decode(sample));
+    assert(rs3_snapshot_lodestone_unlocks(sample->snapshot) == 0);
+
+    /* A signed word with unrelated flags set must still decode its tracked bits. */
+    const uint64_t value = node + LAYOUT_VARIABLE_NODE_VALUE_OFFSET;
+    fixture_put_u32(sample, value, 0x80001005u);
+    assert(fixture_decode(sample));
+    assert(rs3_snapshot_lodestone_unlocks(sample->snapshot) ==
+           (RS3_LODESTONE_BURTHORPE | RS3_LODESTONE_AL_KHARID | RS3_LODESTONE_YANILLE));
+    fixture_put_u32(sample, value, 1u << 23);
+    assert(fixture_decode(sample));
+    assert(rs3_snapshot_lodestone_unlocks(sample->snapshot) == RS3_LODESTONE_ASHDALE);
+
+    *fixture_bytes(sample, node + LAYOUT_VARIABLE_NODE_TYPE_OFFSET, 1) = VARIABLE_TYPE_INT64;
+    fixture_put_u64(sample, value, UINT64_C(1) << 40);
+    assert(fixture_decode(sample));
+    assert(rs3_snapshot_lodestone_unlocks(sample->snapshot) == -1);
+    assert(sample->snapshot->player.raw_variables[RS3_HEALTH] == 8700);
+    fixture_destroy(sample);
+}
+
 int main(void)
 {
+    RUN_TEST(optional_lodestone_unlocks);
     RUN_TEST(optional_divination_base_level);
     RUN_TEST(decodes_player_values_and_sparse_variables);
     RUN_TEST(rejects_unknown_profiles_cycles_and_mismatched_contexts);

@@ -44,6 +44,19 @@ BANK_HEIGHT = 741
 CHEST_TILE = (2886, 3535)
 BANK_LANDING = (2899, 3544)
 BANK_RADIUS = 4
+LODESTONES = {
+    "A": native.Lodestone.AL_KHARID,
+    "B": native.Lodestone.BURTHORPE,
+    "D": native.Lodestone.DRAYNOR,
+    "F": native.Lodestone.FALADOR,
+    "S": native.Lodestone.SEERS_VILLAGE,
+    "V": native.Lodestone.VARROCK,
+    "Y": native.Lodestone.YANILLE,
+    "Alt+C": native.Lodestone.CANIFIS,
+    "Alt+F": native.Lodestone.FREMENNIK,
+    "K": native.Lodestone.KARAMJA,
+    "O": native.Lodestone.OO_GLOG,
+}
 MOUSE_BUTTONS = (1, 2, 4)
 DPI_PER_MONITOR_V2 = -4
 
@@ -75,6 +88,14 @@ def bank_open(reader):
         if entry.kind == BANK_KIND and entry.interface_id == BANK_ROOT and entry.reason == 0:
             return bool(entry.open) if entry.open in (0, 1) else None
     return None
+
+
+def require_lodestone(reader, key):
+    """Reject an unverified destination before opening the network or sending a shortcut."""
+    if reader.lodestone_unlocks is None:
+        raise RuntimeError("Lodestone activations unavailable")
+    if not reader.lodestone_unlocks & LODESTONES[key]:
+        raise RuntimeError(f"Lodestone {key} is locked")
 
 
 def candidates(reader, site):
@@ -202,9 +223,13 @@ class Game:
         self._check()
         reader = self.reader
         reader.sample()
-        # A concurrent UI edit can invalidate a single attachment graph. Retry without input.
+        # A UI or variable table update can invalidate one frame. Retry without input.
         for _ in range(5):
-            if bank_open(reader) is not None and reader.lodestone_open is not None:
+            if (
+                bank_open(reader) is not None
+                and reader.lodestone_open is not None
+                and reader.lodestone_unlocks is not None
+            ):
                 break
             self.pause(0.04)
             reader.sample()
@@ -237,6 +262,8 @@ class Game:
         self.refresh()
         if bank_open(self.reader) != bank or self.reader.lodestone_open != (not bank):
             raise BlockedError("Unexpected interface before " + name)
+        if name != "Esc":
+            require_lodestone(self.reader, name)
         _, translate = window_keyboard_layout(self.window)
         chord = resolve_layout_chord(name, translate)
         if any(
@@ -307,9 +334,15 @@ class Game:
                 raise BlockedError("Projected target no longer available")
             self.reader.check_result(result)
 
+    def close_network(self):
+        """Dismiss a verified open map before resuming on foot at a colony."""
+        self._interface_key("Esc")
+        self._wait_ui(lambda: self.reader.lodestone_open is False, "lodestone network closure")
+
     def teleport(self, key, landing):
         """Only send a destination shortcut with the Lodestone Network attached."""
         self.refresh()
+        require_lodestone(self.reader, key)
         if bank_open(self.reader):
             self._interface_key("Esc", bank=True)
             self._wait_ui(lambda: bank_open(self.reader) is False, "bank closure")

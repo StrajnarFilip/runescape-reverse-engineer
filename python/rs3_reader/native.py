@@ -110,6 +110,23 @@ class Reason(IntEnum):
     UNMAPPED_TIMER = 12
 
 
+class Lodestone(IntFlag):
+    """Activation bits exposed by enum rs3_lodestone."""
+
+    AL_KHARID = 1 << 0
+    BURTHORPE = 1 << 2
+    DRAYNOR = 1 << 4
+    FALADOR = 1 << 6
+    SEERS_VILLAGE = 1 << 9
+    VARROCK = 1 << 11
+    YANILLE = 1 << 12
+    CANIFIS = 1 << 15
+    FREMENNIK = 1 << 17
+    KARAMJA = 1 << 18
+    OO_GLOG = 1 << 19
+    ASHDALE = 1 << 23
+
+
 class Variable(IntEnum):
     """enum rs3_variable: indices into Player.raw_variables."""
 
@@ -937,6 +954,7 @@ def _function_prototypes():
         "snapshot_client_version": (ctypes.c_char_p, [handle]),
         "snapshot_player": (i32, [handle, ctypes.POINTER(Player), u32]),
         "snapshot_divination_base_level": (i32, [handle]),
+        "snapshot_lodestone_unlocks": (i32, [handle]),
         "snapshot_lodestone_open": (i32, [handle]),
         "snapshot_position": (i32, [handle, ctypes.POINTER(Position), u32]),
         "effects_sizeof": (u32, [u32]),
@@ -1071,6 +1089,7 @@ class Reader:
         self.hazards = (Hazard * MAX_HAZARDS)()
         self.player = Player()
         self.divination_level = None
+        self.lodestone_unlocks = None
         self.lodestone_open = None
         self.position = Position()
         self.combat = CombatState()
@@ -1157,6 +1176,8 @@ class Reader:
         copy_array(library.rs3_snapshot_hazards, self.hazards)
         copy_record(library.rs3_snapshot_player, self.player)
         self.divination_level = library.rs3_snapshot_divination_base_level(snapshot) or None
+        unlocks = library.rs3_snapshot_lodestone_unlocks(snapshot)
+        self.lodestone_unlocks = Lodestone(unlocks) if unlocks >= 0 else None
         network = library.rs3_snapshot_lodestone_open(snapshot)
         self.lodestone_open = bool(network) if network >= 0 else None
         copy_record(library.rs3_snapshot_position, self.position)

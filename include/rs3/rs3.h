@@ -90,6 +90,23 @@ enum rs3_reason
     RS3_UNMAPPED_TIMER = 12         /**< The ability has no mapped client timer pair. */
 };
 
+/** Tracked Lodestone Network activations in VarPlayer 3. Other bits are not returned. */
+enum rs3_lodestone
+{
+    RS3_LODESTONE_AL_KHARID = 1u << 0,
+    RS3_LODESTONE_BURTHORPE = 1u << 2,
+    RS3_LODESTONE_DRAYNOR = 1u << 4,
+    RS3_LODESTONE_FALADOR = 1u << 6,
+    RS3_LODESTONE_SEERS_VILLAGE = 1u << 9,
+    RS3_LODESTONE_VARROCK = 1u << 11,
+    RS3_LODESTONE_YANILLE = 1u << 12,
+    RS3_LODESTONE_CANIFIS = 1u << 15,
+    RS3_LODESTONE_FREMENNIK = 1u << 17,
+    RS3_LODESTONE_KARAMJA = 1u << 18,
+    RS3_LODESTONE_OO_GLOG = 1u << 19,
+    RS3_LODESTONE_ASHDALE = 1u << 23
+};
+
 /** Indices into rs3_player.raw_variables and bits of rs3_player.valid_variables. */
 enum rs3_variable
 {
@@ -516,6 +533,9 @@ RS3_API int32_t rs3_snapshot_player(const rs3_snapshot *snapshot, rs3_player *ou
 
 /** Unboosted Divination level, or zero when absent, unverified or outside 1..99. */
 RS3_API int32_t rs3_snapshot_divination_base_level(const rs3_snapshot *snapshot);
+
+/** Bitwise OR of activated enum rs3_lodestone flags, or -1 on missing or unstable data. */
+RS3_API int32_t rs3_snapshot_lodestone_unlocks(const rs3_snapshot *snapshot);
 
 /** Additive ABI-v1 accessor. A missing or unmapped tile sets valid to 0. */
 RS3_API int32_t rs3_snapshot_position(const rs3_snapshot *snapshot, rs3_position *out,
