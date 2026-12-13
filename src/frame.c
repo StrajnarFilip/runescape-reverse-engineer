@@ -38,7 +38,7 @@ static int decode_player(rs3_context *context, rs3_snapshot *snapshot, frame_con
     }
     if (!domain_capture(context, DOMAIN_PLAYER, &contexts->player_address) ||
         !domain_capture(context, DOMAIN_CLIENT, &contexts->client_address) ||
-        !player_decode_statistics(context, contexts->client_address, player) ||
+        !player_decode_statistics(context, contexts->client_address, snapshot) ||
         !player_read_variables(context, contexts->player_address, contexts->client_address,
                                player) ||
         !memory_read_pointer(context, contexts->client_address + LAYOUT_STATE_POINTER_OFFSET,

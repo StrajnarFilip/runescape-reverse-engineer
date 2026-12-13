@@ -233,9 +233,9 @@ static void ui_unknown_and_frame_reset(void)
         assert(snapshot->interfaces[index].open == -1);
         assert(snapshot->interfaces[index].interface_id == -1);
         assert(snapshot->interfaces[index].reason ==
-               (index == RS3_UI_BANK_PRESET - 1 || index == RS3_UI_ENRAGE - 1
-                    ? RS3_UI_UNSUPPORTED_PROFILE
-                    : RS3_UI_UNMAPPED));
+               (uint32_t)(index == RS3_UI_BANK_PRESET - 1 || index == RS3_UI_ENRAGE - 1
+                              ? RS3_UI_UNSUPPORTED_PROFILE
+                              : RS3_UI_UNMAPPED));
     }
     interface_clear(test_fixture->snapshot);
     assert(snapshot->interface_info.action_bar_count == 0);
@@ -404,8 +404,64 @@ static void caller_owned_copy_contract(void)
     fixture_destroy(test_fixture);
 }
 
+static void december_bank_checks_its_own_layout(void)
+{
+    fixture *sample = bank_fixture();
+    sample->context->target.profile = &profile_6b17ed95;
+    rs3_interface_observation *bank = &sample->snapshot->interfaces[RS3_UI_BANK_PRESET - 1];
+    interface_stage(sample->context, sample->snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(bank->open == -1 && bank->reason == RS3_UI_UNSUPPORTED_PROFILE);
+    static const unsigned char thunk[] = {0x48, 0x83, 0xc1, 0x28, 0xe9, 0xc7, 0xf6, 0x8a, 0};
+    static const unsigned char getter[] = {0x48, 0x83, 0xec, 0x28, 0x83, 0xfa, 0xff, 0x7e,
+                                           0x24, 0x4c, 0x8b, 0x41, 0x18, 0x48, 0x8b, 0x41,
+                                           0x20, 0x49, 0x2b, 0xc0, 0x48, 0xc1, 0xf8, 0x04,
+                                           0x3b, 0xd0, 0x7d, 0x11, 0x48, 0x63, 0xc2, 0x48};
+    const uint32_t addresses[] = {0x3c8b10, 0xc781e0, 0x3cb4c9, 0x3cb527};
+    const size_t sizes[] = {sizeof thunk, sizeof getter, 14, 3};
+    const unsigned char *code[] = {thunk, getter,
+                                   fixture_bytes(sample, FIXTURE_MODULE_BASE + 0x3ca949, 14),
+                                   fixture_bytes(sample, FIXTURE_MODULE_BASE + 0x3ca9a7, 3)};
+    for (unsigned index = 0; index < 4; index++)
+    {
+        uint64_t address = FIXTURE_MODULE_BASE + addresses[index];
+        fixture_add_block(sample, address, sizes[index]);
+        memcpy(fixture_bytes(sample, address, sizes[index]), code[index], sizes[index]);
+    }
+    fixture_put_u64(sample, UI_MANAGER, FIXTURE_MODULE_BASE + 0x1518978);
+    fixture_put_u64(sample, UI_MANAGER + 0x10, FIXTURE_MODULE_BASE + 0x1518998);
+    interface_stage(sample->context, sample->snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(bank->open == -1 && bank->reason == RS3_UI_UNMAPPED);
+    const uint32_t bank_key = (1477u << 16) | 728u;
+    fixture_put_u64(sample, UI_BUCKETS + (UI_BANK_KEY % 3) * 8, 0);
+    fixture_put_u64(sample, UI_BUCKETS + (bank_key % 3) * 8, UI_NODE);
+    fixture_put_u32(sample, UI_NODE, bank_key);
+    interface_stage(sample->context, sample->snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(bank->open == 1 && bank->interface_id == 517);
+    assert(sample->snapshot->interfaces[RS3_UI_ENRAGE - 1].open == -1);
+    sample->snapshot->info.status = RS3_AVAILABLE;
+    assert(rs3_snapshot_lodestone_open(sample->snapshot) == 0);
+    const uint32_t network_key = (1477u << 16) | 772u;
+    fixture_put_u64(sample, UI_BUCKETS + (bank_key % 3) * 8, 0);
+    fixture_put_u64(sample, UI_BUCKETS + (network_key % 3) * 8, UI_NODE);
+    fixture_put_u32(sample, UI_NODE, network_key);
+    fixture_put_u32(sample, UI_VALUE + 12, 1092);
+    fixture_put_u64(sample, UI_CACHE + 1092 * 16 + 8, UI_RECORDS + 0x200);
+    fixture_put_u32(sample, UI_RECORDS + 0x200, 1092);
+    interface_stage(sample->context, sample->snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(rs3_snapshot_lodestone_open(sample->snapshot) == 1 && bank->open == 0);
+    fixture_put_u32(sample, UI_NODE, network_key + 3);
+    interface_stage(sample->context, sample->snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(rs3_snapshot_lodestone_open(sample->snapshot) == -1);
+    assert(rs3_snapshot_lodestone_open(NULL) == -1);
+    fixture_put_u64(sample, UI_MANAGER + 0x10, FIXTURE_MODULE_BASE + 0x15382e8);
+    interface_stage(sample->context, sample->snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(bank->open == -1 && bank->reason == RS3_UI_READ_FAILED);
+    fixture_destroy(sample);
+}
+
 int main(void)
 {
+    RUN_TEST(december_bank_checks_its_own_layout);
     RUN_TEST(four_curse_bindings);
     RUN_TEST(items_moves_and_preset_switches);
     RUN_TEST(changing_domains_clear_only_their_own_validity);

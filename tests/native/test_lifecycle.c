@@ -21,12 +21,14 @@ static void failed_sample_clears_every_field(void)
     attach_to_current_process(test_fixture, PROCESS_QUERY_INFORMATION | PROCESS_VM_READ);
     assert(rs3_sample(test_fixture->context, snapshot) == RS3_OK);
     assert(snapshot->player.valid_variables != 0);
+    assert(rs3_snapshot_divination_base_level(snapshot) == 54);
 
     fixture_put_u64(test_fixture, FIXTURE_CLIENT + LAYOUT_STATE_POINTER_OFFSET, 0);
     assert(rs3_sample(test_fixture->context, snapshot) == RS3_OK);
     assert(snapshot->info.status == RS3_UNAVAILABLE);
     assert(snapshot->info.reason == RS3_READ_FAILED);
     assert(snapshot->player.valid_variables == 0);
+    assert(rs3_snapshot_divination_base_level(snapshot) == 0);
     assert(snapshot->info.npc_count == 0 && snapshot->info.hit_count == 0);
     assert(test_fixture->context->hit_event_sequence == 1);
     fixture_destroy(test_fixture);
@@ -81,14 +83,18 @@ static void add_signatures(fixture *test_fixture, const client_profile *profile)
 /** Maps a player at index 1 of the player table, two tiles wide. */
 static void add_player_tile(fixture *test_fixture, float fine_coordinates[3])
 {
-    fixture_add_block(test_fixture, FIXTURE_MODULE_BASE + POSITION_CLIENT_POINTER_RVA, 8);
+    fixture_add_block(test_fixture,
+                      FIXTURE_MODULE_BASE + test_fixture->context->target.profile->client_ptr_rva,
+                      8);
     fixture_add_block(test_fixture, SCENE_CLIENT, POSITION_PLAYER_CONTEXT_OFFSET + 8);
     fixture_add_block(test_fixture, PLAYER_CONTEXT, POSITION_PLAYER_OVERRIDE_OFFSET + 8);
     fixture_add_block(test_fixture, PLAYER_TABLE, POSITION_TABLE_RANGE_OFFSET + 16);
     fixture_add_block(test_fixture, PLAYER_SLOTS, 16);
     fixture_add_block(test_fixture, PLAYER_SLOT, POSITION_SLOT_ENTITY_OFFSET + 8);
     fixture_add_block(test_fixture, PLAYER_ACTOR, POSITION_FINE_COORDINATES_OFFSET + 12);
-    fixture_put_u64(test_fixture, FIXTURE_MODULE_BASE + POSITION_CLIENT_POINTER_RVA, SCENE_CLIENT);
+    fixture_put_u64(test_fixture,
+                    FIXTURE_MODULE_BASE + test_fixture->context->target.profile->client_ptr_rva,
+                    SCENE_CLIENT);
     fixture_put_u32(test_fixture, SCENE_CLIENT + POSITION_CLIENT_STATE_OFFSET,
                     POSITION_IN_GAME_STATE);
     fixture_put_u64(test_fixture, SCENE_CLIENT + POSITION_PLAYER_CONTEXT_OFFSET, PLAYER_CONTEXT);
@@ -102,7 +108,8 @@ static void add_player_tile(fixture *test_fixture, float fine_coordinates[3])
     fixture_put_u64(test_fixture, PLAYER_SLOT + POSITION_SLOT_ENTITY_OFFSET, PLAYER_ACTOR);
     /* A profile that pins the player actor vtable also checks the actor's index. */
     fixture_put_u64(test_fixture, PLAYER_ACTOR,
-                    FIXTURE_MODULE_BASE + profile_compatibility.player_actor_vtable_rva);
+                    FIXTURE_MODULE_BASE +
+                        test_fixture->context->target.profile->player_actor_vtable_rva);
     fixture_put_u32(test_fixture, PLAYER_ACTOR + LAYOUT_LOCAL_ACTOR_RUNTIME_ID_OFFSET, 1);
     fixture_put_u32(test_fixture, PLAYER_ACTOR + POSITION_PLANE_OFFSET, 2);
     fixture_put_u32(test_fixture, PLAYER_ACTOR + POSITION_SIZE_OFFSET, 2);
@@ -110,21 +117,21 @@ static void add_player_tile(fixture *test_fixture, float fine_coordinates[3])
            fine_coordinates, 12);
 }
 
-static void compatibility_profile_reports_the_player_tile(void)
+static void check_compatibility_profile(const client_profile *profile)
 {
-    fixture *test_fixture = fixture_create_for_profile(&profile_compatibility);
+    fixture *test_fixture = fixture_create_for_profile(profile);
     rs3_context *context = test_fixture->context;
     rs3_snapshot *snapshot = test_fixture->snapshot;
-    add_signatures(test_fixture, &profile_compatibility);
+    add_signatures(test_fixture, profile);
 
     /* One changed signature byte rejects the profile. */
-    unsigned char *first_signature_byte = fixture_bytes(
-        test_fixture, FIXTURE_MODULE_BASE + profile_compatibility.signatures[0].rva, 1);
+    unsigned char *first_signature_byte =
+        fixture_bytes(test_fixture, FIXTURE_MODULE_BASE + profile->signatures[0].rva, 1);
     *first_signature_byte ^= 1;
-    assert(!process_select_profile(context, PROFILE_COMPATIBILITY_SHA256));
+    assert(!process_select_profile(context, profile->sha256));
     assert(context->target.profile == NULL);
     *first_signature_byte ^= 1;
-    assert(process_select_profile(context, PROFILE_COMPATIBILITY_SHA256));
+    assert(process_select_profile(context, profile->sha256));
     assert(context->target.profile->has_position);
 
     float fine_coordinates[3] = {3166.5f * 512, 1234, 3483.5f * 512};
@@ -135,10 +142,11 @@ static void compatibility_profile_reports_the_player_tile(void)
     assert(rs3_sample(context, snapshot) == RS3_OK);
     assert(snapshot->info.status == RS3_AVAILABLE);
     assert(rs3_copy_latest(context, snapshot) == RS3_OK);
-    assert(strcmp(snapshot->info.client_version, PROFILE_COMPATIBILITY_SHORT_VERSION) == 0);
-    assert(strcmp(rs3_snapshot_client_version(snapshot), PROFILE_COMPATIBILITY_VERSION) == 0);
+    assert(strcmp(snapshot->info.client_version, profile->short_version) == 0);
+    assert(strcmp(rs3_snapshot_client_version(snapshot), profile->version) == 0);
     assert(snapshot->player.raw_variables[RS3_HEALTH] == 8700);
     assert(snapshot->player.prayer_base_level == 84);
+    assert(rs3_snapshot_divination_base_level(snapshot) == 54);
     assert(snapshot->info.npc_count == 1 && snapshot->npcs[0].health_current == 326);
     assert(rs3_snapshot_position(snapshot, &position, 4) == RS3_E_ABI);
     assert(rs3_snapshot_position(snapshot, &position, sizeof position) == RS3_OK);
@@ -154,7 +162,7 @@ static void compatibility_profile_reports_the_player_tile(void)
     fixture_put_u64(test_fixture, PLAYER_CONTEXT + POSITION_PLAYER_OVERRIDE_OFFSET, PLAYER_ACTOR);
     fixture_put_u32(test_fixture, PLAYER_ACTOR + LAYOUT_LOCAL_ACTOR_RUNTIME_ID_OFFSET, 2);
     uint64_t registry_root =
-        FIXTURE_MODULE_BASE + profile_compatibility.registry_rva + LAYOUT_REGISTRY_ROOT_OFFSET;
+        FIXTURE_MODULE_BASE + profile->registry_rva + LAYOUT_REGISTRY_ROOT_OFFSET;
     fixture_put_u64(test_fixture, registry_root, 0);
     fine_coordinates[0] += 512;
     memcpy(fixture_bytes(test_fixture, PLAYER_ACTOR + POSITION_FINE_COORDINATES_OFFSET, 12),
@@ -173,6 +181,12 @@ static void compatibility_profile_reports_the_player_tile(void)
     assert(!snapshot->position.valid && snapshot->player.valid_variables == 0);
     assert(snapshot->info.npc_count == 0);
     fixture_destroy(test_fixture);
+}
+
+static void compatibility_profile_reports_the_player_tile(void)
+{
+    check_compatibility_profile(&profile_compatibility);
+    check_compatibility_profile(&profile_6b17ed95);
 }
 
 int main(void)

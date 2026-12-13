@@ -72,8 +72,26 @@ static void rejects_unknown_profiles_cycles_and_mismatched_contexts(void)
     fixture_destroy(test_fixture);
 }
 
+static void optional_divination_base_level(void)
+{
+    fixture *sample = fixture_create();
+    uint64_t base =
+        FIXTURE_SKILL_ENTRIES + 25 * LAYOUT_SKILL_STRIDE + LAYOUT_SKILL_BASE_LEVEL_OFFSET;
+    assert(rs3_snapshot_divination_base_level(NULL) == 0);
+    fixture_put_u32(sample, base + 4, 97);
+    for (uint32_t level = 0; level <= 100; level++)
+    {
+        fixture_put_u32(sample, base, level);
+        assert(fixture_decode(sample));
+        assert(rs3_snapshot_divination_base_level(sample->snapshot) ==
+               (level <= 99 ? (int32_t)level : 0));
+    }
+    fixture_destroy(sample);
+}
+
 int main(void)
 {
+    RUN_TEST(optional_divination_base_level);
     RUN_TEST(decodes_player_values_and_sparse_variables);
     RUN_TEST(rejects_unknown_profiles_cycles_and_mismatched_contexts);
     puts("PASS: player tests");

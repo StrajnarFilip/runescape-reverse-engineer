@@ -41,12 +41,27 @@ typedef struct client_profile
     uint32_t npc_action_stamp_offset;  /**< Actor action application stamp; 0 when absent. */
     uint32_t player_actor_vtable_rva;  /**< Local player actor; 0 when unverified. */
     int has_position;                  /**< Nonzero when the player tile layout is verified. */
+    /* Compatibility Mode globals and per-sample instruction guards move between builds. */
+    uint32_t client_ptr_rva;
+    uint32_t position_getter_rva;
+    uint32_t world_owner_rva;
+    uint32_t projection_rva;
+    uint32_t viewport_rva;
+    uint32_t viewport_multiplier_displacement;
+    uint32_t scene_manager_rva;
+    uint32_t target_kind_rva;
+    uint32_t target_uid_rva;
+    uint32_t menu_vtable_rva;
+    uint32_t menu_guard_rva;
+    uint32_t walk_action_rva;
 } client_profile;
 
 /** Original 951-3 executable. */
 extern const client_profile profile_primary;
 /** Compatibility Mode executable with the same combat layout and a player tile. */
 extern const client_profile profile_compatibility;
+/** December Compatibility Mode executable, independently fingerprinted. */
+extern const client_profile profile_6b17ed95;
 /** Variable IDs in enum rs3_variable order. */
 extern const uint32_t profile_variable_ids[RS3_VARIABLE_COUNT];
 

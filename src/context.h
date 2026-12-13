@@ -63,6 +63,8 @@ struct rs3_snapshot
     rs3_info info;
     const client_profile *profile;
     rs3_player player;
+    int32_t divination_base_level; /**< Zero when the optional skill read is unavailable. */
+    int32_t lodestone_open;        /**< -1 when the attachment graph is unavailable. */
     rs3_interface_info interface_info;
     rs3_interface_observation interfaces[RS3_REQUIRED_INTERFACES];
     rs3_action_bar_slot action_bar[RS3_MAX_ACTION_BAR_SLOTS];

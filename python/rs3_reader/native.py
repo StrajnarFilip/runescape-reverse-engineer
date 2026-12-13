@@ -688,7 +688,9 @@ class PointerWalk(ctypes.Structure):
     ]
 
 
-SIZED_SPATIAL_STRUCTURES = {1: ActorSpatial, 2: Camera, 3: SpatialInfo, 4: ScreenPoint, 5: PointerWalk}
+SIZED_SPATIAL_STRUCTURES = {
+    1: ActorSpatial, 2: Camera, 3: SpatialInfo, 4: ScreenPoint, 5: PointerWalk
+}
 
 
 class HazardFlags(IntFlag):
@@ -934,6 +936,8 @@ def _function_prototypes():
         "hazard_terrain_height": (i32, [ctypes.POINTER(Hazard), ctypes.POINTER(ctypes.c_float)]),
         "snapshot_client_version": (ctypes.c_char_p, [handle]),
         "snapshot_player": (i32, [handle, ctypes.POINTER(Player), u32]),
+        "snapshot_divination_base_level": (i32, [handle]),
+        "snapshot_lodestone_open": (i32, [handle]),
         "snapshot_position": (i32, [handle, ctypes.POINTER(Position), u32]),
         "effects_sizeof": (u32, [u32]),
         "snapshot_effects_info": (i32, [handle, ctypes.POINTER(EffectsInfo), u32]),
@@ -1066,6 +1070,8 @@ class Reader:
         self.hazard_info = HazardInfo()
         self.hazards = (Hazard * MAX_HAZARDS)()
         self.player = Player()
+        self.divination_level = None
+        self.lodestone_open = None
         self.position = Position()
         self.combat = CombatState()
         self.auto_retaliate = None
@@ -1150,6 +1156,9 @@ class Reader:
         copy_record(library.rs3_snapshot_hazard_info, self.hazard_info)
         copy_array(library.rs3_snapshot_hazards, self.hazards)
         copy_record(library.rs3_snapshot_player, self.player)
+        self.divination_level = library.rs3_snapshot_divination_base_level(snapshot) or None
+        network = library.rs3_snapshot_lodestone_open(snapshot)
+        self.lodestone_open = bool(network) if network >= 0 else None
         copy_record(library.rs3_snapshot_position, self.position)
         copy_record(library.rs3_snapshot_combat, self.combat)
         retaliate = ctypes.c_int32()

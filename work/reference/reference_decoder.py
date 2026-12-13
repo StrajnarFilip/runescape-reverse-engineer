@@ -14,7 +14,7 @@ from reference_entities import NPCReader, PlayerPositionReader
 from reference_memory import MemoryReadError
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-PROFILE_FILES = ("profile_951_3.json", "profile_6ada3f59.json")
+PROFILE_FILES = ("profile_951_3.json", "profile_6ada3f59.json", "profile_6b17ed95.json")
 SCHEMA_VERSION = 1
 REGISTRY_HANDLER_VTABLE_OFFSET = 16
 MAX_REGISTRY_DEPTH = 64

@@ -69,8 +69,9 @@ Module              Responsibility
 ``profile``         Pinned client profiles (tables generated at build time)
 =================== =========================================================
 
-``tools/generate_profile.py`` turns ``profiles/profile_951_3.json`` and
-``profiles/profile_6ada3f59.json`` into ``build/generated/profile_generated.h``
+``tools/generate_profile.py`` turns ``profiles/profile_951_3.json``,
+``profiles/profile_6ada3f59.json`` and ``profiles/profile_6b17ed95.json``
+into ``build/generated/profile_generated.h``
 (``LAYOUT_*``, ``POSITION_*`` and ``PROFILE_*`` macros) and
 ``build/generated/profile_generated.c`` (the ``client_profile`` tables).
 

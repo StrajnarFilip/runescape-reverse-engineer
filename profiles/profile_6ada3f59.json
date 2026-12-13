@@ -48,5 +48,18 @@
     "plane": "0x50",
     "size": "0x18c",
     "fine_position": "0x280"
+  },
+  "spatial": {
+    "position_getter_rva": "0x6ee110",
+    "world_owner_rva": "0x38523",
+    "projection_rva": "0x5a31e",
+    "viewport_rva": "0x5a371",
+    "viewport_multiplier_displacement": "0x158926e",
+    "scene_manager_rva": "0x4042e0",
+    "target_kind_rva": "0x3ffe86",
+    "target_uid_rva": "0x3ffeb0",
+    "menu_vtable_rva": "0x150d5b0",
+    "menu_guard_rva": "0x39024b",
+    "walk_action_rva": "0x16be960"
   }
 }

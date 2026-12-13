@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-13",
+  "client": "6b17ed95-1a90000",
+  "base_level_read": 99,
+  "viewport": {"logical": [2560, 1377], "physical": [3840, 2066], "dpi": 144},
+  "interfaces": {
+    "desktop": 1477,
+    "bank": {"component": 728, "child": 517},
+    "lodestone_network": {"component": 772, "child": 1092}
+  },
+  "incandescent": {
+    "level": 95,
+    "wisp": 18171,
+    "spring": 18194,
+    "energy": 29324,
+    "memory": 29395,
+    "enriched_memory": 29406,
+    "rift_southwest": [2281, 3047, 0],
+    "uninterrupted_test_trip": {
+      "completed": true,
+      "full_pack": {"slots": 28, "memories": 26, "energy": 78, "urn_slots": 1},
+      "memories_after_conversion": 0,
+      "burthorpe_landing": [2899, 3544, 0],
+      "preset_button": 4,
+      "bank_closed_and_backpack_empty": true,
+      "yanille_landing": [2529, 3094, 0],
+      "crossed_bridge": true,
+      "walk_arrival": [2285, 3051, 0],
+      "first_harvest": {"memory_count": 1, "energy": 3},
+      "input_stopped": true
+    }
+  },
+  "manual_observations": {
+    "pale": {"landing": [3105, 3298, 0], "nearby_tile": [3122, 3218, 0], "wisp": 18150},
+    "gleaming": {
+      "nearby_tile": [2890, 3045, 0],
+      "wisp": 18159,
+      "spring": 18182,
+      "energy": 29318,
+      "memory": 29389,
+      "enriched_memory": 29400,
+      "ordinary_converted": 20,
+      "enriched_converted": 7
+    }
+  },
+  "limits": [
+    "One uninterrupted level 95 test trip after calibration, not a long-duration run.",
+    "The numeric 4 key left the bank open and cleared equipment in calibration. The final script clicks the visible preset and the equipment was restored.",
+    "Other colonies and additional physical display configurations lack end-to-end live validation."
+  ]
+}

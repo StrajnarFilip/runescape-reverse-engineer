@@ -28,24 +28,15 @@
 #define DEGREES_PER_RADIAN         57.29577951308232
 #define MIN_CLIP_W                 0.0001
 #define POSITION_GETTER_RVA        0x6ee1f0u
-#define COMPAT_POSITION_GETTER_RVA 0x6ee110u
-#define COMPAT_ACTOR_WORLD_RVA     0x38523u
 #define ACTOR_POSITION_VTABLE_SLOT 0xb0u
 #define FACING_GETTER_RVA          0x44b690u
 #define PROJECTION_INSTRUCTION_RVA 0x5a34eu
-#define COMPAT_PROJECTION_RVA      0x5a31eu
-#define COMPAT_VIEWPORT_RVA        0x5a371u
-#define COMPAT_SCENE_MANAGER_RVA   0x4042e0u
 #define PLAYER_TARGET_UID_OFFSET   0x1c4u
 #define PLAYER_TARGET_KIND_OFFSET  0x238u
 #define PLAYER_TARGET_NONE_VALUE   127u
 #define TARGET_KIND_GUARD_RVA      0x3fff66u
 #define TARGET_UID_GUARD_RVA       0x3fff90u
-#define COMPAT_TARGET_KIND_RVA     0x3ffe86u
-#define COMPAT_TARGET_UID_RVA      0x3ffeb0u
 #define MENU_OWNER_OFFSET          0x19938u
-#define MENU_VTABLE_RVA            0x150d5b0u
-#define MENU_GUARD_RVA             0x39024bu
 #define MENU_VECTOR_OFFSET         0x90u
 #define MENU_OPEN_OFFSET           0x17b0u
 #define MENU_CYCLE_OFFSET          0x21d0u
@@ -53,7 +44,6 @@
 #define MENU_ENTRY_ACTION_OFFSET   0x38u
 #define MENU_ENTRY_WALK_DATA_OFFSET 0x48u
 #define MENU_ACTION_ID_OFFSET      0x40u
-#define MENU_WALK_ACTION_RVA       0x16be960u
 #define MENU_WALK_ACTION           23
 #define MENU_MAX_ENTRIES           512u
 
@@ -91,7 +81,7 @@ static int spatial_layout_verified(rs3_context *context)
 static int compatibility_tiles_verified(rs3_context *context)
 {
     const client_profile *profile = context->target.profile;
-    if (profile != &profile_compatibility)
+    if (!profile->has_position)
     {
         return 0;
     }
@@ -100,9 +90,9 @@ static int compatibility_tiles_verified(rs3_context *context)
     unsigned char bytes[sizeof position_getter];
     uint64_t base = context->target.module_base;
     uint64_t player_getter, npc_getter;
-    return memory_read(context, base + COMPAT_POSITION_GETTER_RVA, bytes, sizeof bytes) &&
+    return memory_read(context, base + profile->position_getter_rva, bytes, sizeof bytes) &&
            memcmp(bytes, position_getter, sizeof bytes) == 0 &&
-           memory_read(context, base + COMPAT_ACTOR_WORLD_RVA, bytes, sizeof bytes) &&
+           memory_read(context, base + profile->world_owner_rva, bytes, sizeof bytes) &&
            memcmp(bytes, world_owner, sizeof bytes) == 0 &&
            memory_read_pointer(context,
                                base + profile->player_actor_vtable_rva + ACTOR_POSITION_VTABLE_SLOT,
@@ -110,7 +100,7 @@ static int compatibility_tiles_verified(rs3_context *context)
            memory_read_pointer(context,
                                base + profile->npc_entity_vtable_rva + ACTOR_POSITION_VTABLE_SLOT,
                                &npc_getter) &&
-           player_getter == base + COMPAT_POSITION_GETTER_RVA && npc_getter == player_getter;
+           player_getter == base + profile->position_getter_rva && npc_getter == player_getter;
 }
 
 /** Check the matrix and viewport field accesses independently of the actor facing layout. */
@@ -118,18 +108,25 @@ static int compatibility_camera_verified(rs3_context *context)
 {
     static const unsigned char matrix[] = {0x0f, 0x59, 0x81, 0x00, 0x39, 0x01, 0x00};
     static const unsigned char manager[] = {0x48, 0x8b, 0x90, 0xe8, 0x99, 0x01, 0x00};
-    static const unsigned char viewport[] = {
-        0xf3, 0x41, 0x0f, 0x2a, 0x80, 0x8c, 0,    0,    0, /* width */
-        0xf3, 0x0f, 0x59, 0x15, 0x6e, 0x92, 0x58, 0x01, 0xf3,
-        0x41, 0x0f, 0x2a, 0x88, 0x84, 0,    0,    0, /* x */
+    const client_profile *profile = context->target.profile;
+    enum
+    {
+        VIEWPORT_DISPLACEMENT_OFFSET = 13
     };
+    unsigned char viewport[] = {
+        0xf3, 0x41, 0x0f, 0x2a, 0x80, 0x8c, 0, 0, 0, /* width */
+        0xf3, 0x0f, 0x59, 0x15, 0,    0,    0, 0, 0xf3,
+        0x41, 0x0f, 0x2a, 0x88, 0x84, 0,    0, 0, /* x */
+    };
+    memcpy(viewport + VIEWPORT_DISPLACEMENT_OFFSET, &profile->viewport_multiplier_displacement,
+           sizeof profile->viewport_multiplier_displacement);
     unsigned char bytes[sizeof viewport];
     uint64_t base = context->target.module_base;
-    return memory_read(context, base + COMPAT_PROJECTION_RVA, bytes, sizeof matrix) &&
+    return memory_read(context, base + profile->projection_rva, bytes, sizeof matrix) &&
            memcmp(bytes, matrix, sizeof matrix) == 0 &&
-           memory_read(context, base + COMPAT_SCENE_MANAGER_RVA, bytes, sizeof manager) &&
+           memory_read(context, base + profile->scene_manager_rva, bytes, sizeof manager) &&
            memcmp(bytes, manager, sizeof manager) == 0 &&
-           memory_read(context, base + COMPAT_VIEWPORT_RVA, bytes, sizeof viewport) &&
+           memory_read(context, base + profile->viewport_rva, bytes, sizeof viewport) &&
            memcmp(bytes, viewport, sizeof viewport) == 0;
 }
 
@@ -137,7 +134,7 @@ static int compatibility_camera_verified(rs3_context *context)
 static int player_target_layout_verified(rs3_context *context)
 {
     const client_profile *profile = context->target.profile;
-    int compatibility = profile == &profile_compatibility;
+    int compatibility = profile->has_position;
     if (!compatibility && profile != &profile_primary)
     {
         return 0;
@@ -146,8 +143,8 @@ static int player_target_layout_verified(rs3_context *context)
     static const unsigned char uid_guard[] = {0x0f, 0xb6, 0x81, 0x38, 0x02, 0, 0,
                                               0x48, 0x63, 0x91, 0xc4, 0x01, 0, 0};
     unsigned char observed[sizeof uid_guard];
-    uint32_t kind_rva = compatibility ? COMPAT_TARGET_KIND_RVA : TARGET_KIND_GUARD_RVA;
-    uint32_t uid_rva = compatibility ? COMPAT_TARGET_UID_RVA : TARGET_UID_GUARD_RVA;
+    uint32_t kind_rva = compatibility ? profile->target_kind_rva : TARGET_KIND_GUARD_RVA;
+    uint32_t uid_rva = compatibility ? profile->target_uid_rva : TARGET_UID_GUARD_RVA;
     return memory_read(context, context->target.module_base + kind_rva, observed,
                        sizeof kind_guard) &&
            memcmp(observed, kind_guard, sizeof kind_guard) == 0 &&
@@ -243,7 +240,7 @@ int spatial_decode_actor(rs3_context *context, uint64_t actor, uint32_t vtable_r
             out->tile_reason = RS3_REASON_NONE;
         }
     }
-    if (context->target.profile == &profile_compatibility)
+    if (context->target.profile->has_position)
     {
         out->facing_reason = RS3_SPATIAL_UNMAPPED;
         if (vtable_rva == context->target.profile->player_actor_vtable_rva)
@@ -382,8 +379,7 @@ static void read_camera(rs3_context *context, uint64_t world_state, uint64_t act
     camera->viewport_height = viewport[3];
     camera->valid_mask = RS3_CAMERA_MATRIX | RS3_CAMERA_VIEWPORT;
     camera->reason = RS3_SPATIAL_WINDOW_UNKNOWN;
-    if (physical_origin(context->target.pid, context->target.profile == &profile_compatibility,
-                        camera))
+    if (physical_origin(context->target.pid, context->target.profile->has_position, camera))
     {
         camera->valid_mask |= RS3_CAMERA_PHYSICAL_ORIGIN;
         camera->reason = RS3_REASON_NONE;
@@ -407,11 +403,13 @@ static void stage_pointer_walk(rs3_context *context, uint64_t world_state,
         int32_t x;
         int32_t y;
     } ground = {0};
-    if (context->target.profile != &profile_compatibility ||
-        !memory_read(context, module + MENU_GUARD_RVA, instruction, sizeof instruction) ||
+    const client_profile *profile = context->target.profile;
+    if (!profile->has_position ||
+        !memory_read(context, module + profile->menu_guard_rva, instruction, sizeof instruction) ||
         memcmp(instruction, cycle_increment, sizeof cycle_increment) ||
         !memory_read_pointer(context, world_state + MENU_OWNER_OFFSET, &menu) || !menu ||
-        !memory_read_pointer(context, menu, &vtable) || vtable != module + MENU_VTABLE_RVA ||
+        !memory_read_pointer(context, menu, &vtable) ||
+        vtable != module + profile->menu_vtable_rva ||
         !memory_read_pointer(context, menu + sizeof(uint64_t), &vtable) || vtable != world_state ||
         !memory_read(context, menu + MENU_OPEN_OFFSET, &open, sizeof open) || open ||
         !memory_read(context, menu + MENU_CYCLE_OFFSET, &cycle, sizeof cycle) ||
@@ -424,7 +422,7 @@ static void stage_pointer_walk(rs3_context *context, uint64_t world_state,
     {
         return;
     }
-    int walk = action == module + MENU_WALK_ACTION_RVA && action_id == MENU_WALK_ACTION;
+    int walk = action == module + profile->walk_action_rva && action_id == MENU_WALK_ACTION;
     if ((walk &&
          !memory_read(context, entry + MENU_ENTRY_WALK_DATA_OFFSET, &ground, sizeof ground)) ||
         !memory_read_pointer(context, entries[1] - sizeof(uint64_t), &entry_after) ||

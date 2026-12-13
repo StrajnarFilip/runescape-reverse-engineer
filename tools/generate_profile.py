@@ -4,12 +4,12 @@ The build writes two files into the generated-sources directory:
 
 * ``profile_generated.h`` defines the profile identities and the structure
   layout constants as preprocessor macros.
-* ``profile_generated.c`` defines the two ``client_profile`` tables, their
+* ``profile_generated.c`` defines the ``client_profile`` tables, their
   code signatures and the player variable IDs.
 
 Usage::
 
-    python tools/generate_profile.py PRIMARY_PROFILE COMPATIBILITY_PROFILE OUTPUT_DIRECTORY
+    python tools/generate_profile.py PRIMARY COMPATIBILITY OUTPUT --additional DECEMBER_PROFILE
 """
 
 import argparse
@@ -181,10 +181,12 @@ def compatibility_addresses(compatibility):
     for key in OPTIONAL_PROFILE_FIELDS:
         if key in layout:
             addresses[key] = layout[key]
+    addresses["client_ptr_rva"] = compatibility["player_position"]["client_ptr_rva"]
+    addresses.update(compatibility["spatial"])
     return addresses
 
 
-def generate_header(primary_bytes, primary, compatibility):
+def generate_header(primary_bytes, primary, compatibility, additional):
     compatibility_version = compatibility["version"]
     lines = [
         GENERATED_NOTICE,
@@ -204,8 +206,20 @@ def generate_header(primary_bytes, primary, compatibility):
         ),
         define("PROFILE_COMPATIBILITY_SHA256", c_string(compatibility["sha256"])),
         "",
-        "/* Structure layout shared by both executables. */",
     ]
+    for profile in additional:
+        version = profile["version"]
+        short = version.split("-", 1)[0]
+        prefix = "PROFILE_" + short.upper()
+        lines.extend(
+            [
+                define(prefix + "_VERSION", c_string(version)),
+                define(prefix + "_SHORT_VERSION", c_string(short)),
+                define(prefix + "_SHA256", c_string(profile["sha256"])),
+                "",
+            ]
+        )
+    lines.append("/* Shared structure layout. */")
     lines.extend(define_number(name, lookup(primary, path)) for name, path in LAYOUT_CONSTANTS)
     lines.extend(("", "/* Player tile layout of the Compatibility Mode executable. */"))
     position = compatibility["player_position"]
@@ -242,7 +256,7 @@ def profile_table(name, prefix, signatures, addresses, has_position):
     return lines
 
 
-def generate_source(primary, compatibility):
+def generate_source(primary, compatibility, additional):
     variable_ids = ", ".join(f"{primary['variables'][name]}u" for name in PLAYER_VARIABLES)
     lines = [GENERATED_NOTICE, '#include "profile.h"', ""]
     lines.extend(signature_table("primary_signatures", primary))
@@ -270,17 +284,35 @@ def generate_source(primary, compatibility):
             has_position=True,
         )
     )
+    for profile in additional:
+        short = profile["version"].split("-", 1)[0]
+        name = "profile_" + short
+        signatures = name + "_signatures"
+        lines.append("")
+        lines.extend(signature_table(signatures, profile))
+        lines.extend(
+            profile_table(name, name.upper(), signatures, compatibility_addresses(profile), True)
+        )
     lines.append("")
     return "\n".join(lines)
 
 
-def generate(primary_bytes, compatibility_bytes):
-    """Return (header text, source text) for the two profile documents."""
+def generate(primary_bytes, compatibility_bytes, additional_bytes=()):
+    """Return generated sources, rejecting incompatible shared layouts."""
     primary = json.loads(primary_bytes)
     compatibility = json.loads(compatibility_bytes)
     validate_profiles(primary, compatibility)
-    header = generate_header(primary_bytes, primary, compatibility)
-    source = generate_source(primary, compatibility)
+    additional = [json.loads(data) for data in additional_bytes]
+    for profile in additional:
+        validate_profiles(primary, profile)
+        position = dict(profile["player_position"])
+        position["client_ptr_rva"] = compatibility["player_position"]["client_ptr_rva"]
+        if position != compatibility["player_position"] or (
+            profile["spatial"].keys() != compatibility["spatial"].keys()
+        ):
+            raise ValueError("Incompatible position or spatial layout")
+    header = generate_header(primary_bytes, primary, compatibility, additional)
+    source = generate_source(primary, compatibility, additional)
     return header, source
 
 
@@ -289,9 +321,12 @@ def main():
     parser.add_argument("primary_profile", type=Path, help="profiles/profile_951_3.json")
     parser.add_argument("compatibility_profile", type=Path, help="profiles/profile_6ada3f59.json")
     parser.add_argument("output_directory", type=Path, help="Generated-sources directory")
+    parser.add_argument("--additional", type=Path, action="append", default=[])
     arguments = parser.parse_args()
     header, source = generate(
-        arguments.primary_profile.read_bytes(), arguments.compatibility_profile.read_bytes()
+        arguments.primary_profile.read_bytes(),
+        arguments.compatibility_profile.read_bytes(),
+        [path.read_bytes() for path in arguments.additional],
     )
     arguments.output_directory.mkdir(parents=True, exist_ok=True)
     (arguments.output_directory / HEADER_NAME).write_bytes(header.encode("ascii"))

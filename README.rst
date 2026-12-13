@@ -9,6 +9,9 @@ Python. All project source, comments, interface text and documentation use Engli
 Current capabilities
 --------------------
 
+* `Divination trainer <docs/divination.rst>`_ for the December Compatibility Mode
+  client (``6b17ed95-1a90000``). Reads the base level, bank and Lodestone Network,
+  finds walking routes from the current tile and uses opt-in foreground input.
 * Version-pinned Windows x64 **951-3** builds, including **6ada3f59-1a86000**
   in Compatibility Mode. The reader checks the executable SHA-256 and loaded-code
   signatures before using offsets.

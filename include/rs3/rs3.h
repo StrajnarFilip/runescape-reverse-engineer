@@ -514,6 +514,9 @@ RS3_API const char *rs3_snapshot_client_version(const rs3_snapshot *snapshot);
 RS3_API int32_t rs3_snapshot_player(const rs3_snapshot *snapshot, rs3_player *out,
                                     uint32_t out_size);
 
+/** Unboosted Divination level, or zero when absent, unverified or outside 1..99. */
+RS3_API int32_t rs3_snapshot_divination_base_level(const rs3_snapshot *snapshot);
+
 /** Additive ABI-v1 accessor. A missing or unmapped tile sets valid to 0. */
 RS3_API int32_t rs3_snapshot_position(const rs3_snapshot *snapshot, rs3_position *out,
                                       uint32_t out_size);

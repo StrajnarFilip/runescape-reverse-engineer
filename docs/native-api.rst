@@ -108,8 +108,17 @@ thread. ctypes CDLL calls release the GIL; the native worker does not acquire it
 ``rs3_reader.telemetry`` converts snapshots into the JSON/tracker schema and adds
 ``backend: c``, native read metrics, sample sequence, age and event gaps.
 Existing profile and executable hashes are checked before returning game data.
-Both pinned executable profiles provide combat, inventory and ability telemetry.
-The ``6ada3f59-1a86000`` profile also provides player tiles.
+The December Compatibility Mode profile ``6b17ed95-1a90000`` has independent
+hash, code, spatial and interface guards. Its Divination checks cover player
+tiles, NPCs, backpack, camera, pointer actions, bank and Lodestone Network.
+Telos-specific calibration from earlier profiles does not transfer to it.
+
+``rs3_snapshot_divination_base_level`` returns the unboosted level or zero
+when unavailable. ``rs3_snapshot_lodestone_open`` returns 1 for attached, 0
+for detached and -1 for unknown. Python exposes these as
+``Reader.divination_level`` and ``Reader.lodestone_open`` with ``None`` for
+unknown. The bank still uses the existing ``RS3_UI_BANK_PRESET`` observation.
+See `Divination <divination.rst>`_ for the live checks and limitations.
 The original executable additionally provides optional local-player hitmarks
 through ``rs3/combat.h``, with an independent event cursor and explicit overflow
 count. See `Prayer timing <prayer-flick.rst#local-player-hitmarks>`_ for layouts,

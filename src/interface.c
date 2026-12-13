@@ -28,11 +28,13 @@ _Static_assert(offsetof(rs3_action_bar_slot, raw_packed) == 72, "ABI action bar 
 #define FIRST_FUNCTION_KEY          1u
 #define LAST_FUNCTION_KEY           12u
 
-/* Original 951-3 only. These are attachment records, not the loaded-interface cache. */
+/* Attachment records, separate from the loaded-interface cache. */
 #define UI_MANAGER_OFFSET           0x19910u
 #define UI_MANAGER_VTABLE_RVA       0x15382c8u
 #define UI_LOOKUP_VTABLE_OFFSET     0x10u
 #define UI_LOOKUP_VTABLE_RVA        0x15382e8u
+#define DECEMBER_UI_MANAGER_RVA     0x1518978u
+#define DECEMBER_UI_LOOKUP_RVA      0x1518998u
 #define UI_CACHE_HEADER_OFFSET      0x50u
 #define UI_ROOT_OFFSET              0xf8u
 #define UI_ATTACHMENT_HEADER_OFFSET 0x118u
@@ -47,6 +49,9 @@ _Static_assert(offsetof(rs3_action_bar_slot, raw_packed) == 72, "ABI action bar 
 #define UI_DESKTOP_ROOT             1477u
 #define UI_BANK_INTERFACE           517u
 #define UI_BANK_PARENT_COMPONENT    706u
+#define DECEMBER_BANK_PARENT        728u
+#define DECEMBER_LODESTONE_PARENT   772u
+#define UI_LODESTONE_INTERFACE      1092u
 #define UI_ENRAGE_INTERFACE         720u
 #define UI_ENRAGE_PARENT_COMPONENT  748u
 #define UI_ENRAGE_HEADING_COMPONENT 3u
@@ -76,6 +81,15 @@ static const ui_code_guard ui_guards[] = {
      {0x41, 0x8b, 0x8e, 0x10, 0x01, 0x00, 0x00, 0x4d, 0x8b, 0x8e, 0x08, 0x01, 0x00, 0x00}},
     {0x3ca9a7, 3, {0x8b, 0x50, 0x0c}}};
 
+/* The December GetInterface body adds a negative-index check. */
+static const ui_code_guard december_ui_guards[] = {
+    {0x3c8b10, 9, {0x48, 0x83, 0xc1, 0x28, 0xe9, 0xc7, 0xf6, 0x8a, 0x00}},
+    {0xc781e0, 32, {0x48, 0x83, 0xec, 0x28, 0x83, 0xfa, 0xff, 0x7e, 0x24, 0x4c, 0x8b,
+                    0x41, 0x18, 0x48, 0x8b, 0x41, 0x20, 0x49, 0x2b, 0xc0, 0x48, 0xc1,
+                    0xf8, 0x04, 0x3b, 0xd0, 0x7d, 0x11, 0x48, 0x63, 0xc2, 0x48}},
+    {0x3cb4c9, 14, {0x41, 0x8b, 0x8e, 0x10, 0x01, 0, 0, 0x4d, 0x8b, 0x8e, 0x08, 0x01, 0, 0}},
+    {0x3cb527, 3, {0x8b, 0x50, 0x0c}}};
+
 typedef struct ui_attachment_read
 {
     uint64_t address;
@@ -88,9 +102,12 @@ typedef struct ui_attachment_read
 static int ui_code_matches(rs3_context *context)
 {
     unsigned char bytes[32];
-    for (unsigned index = 0; index < sizeof ui_guards / sizeof *ui_guards; index++)
+    int december = context->target.profile == &profile_6b17ed95;
+    const ui_code_guard *guards = december ? december_ui_guards : ui_guards;
+    size_t count = (december ? sizeof december_ui_guards : sizeof ui_guards) / sizeof *guards;
+    for (size_t index = 0; index < count; index++)
     {
-        const ui_code_guard *guard = &ui_guards[index];
+        const ui_code_guard *guard = &guards[index];
         if (!memory_read(context, context->target.module_base + guard->rva, bytes, guard->size) ||
             memcmp(bytes, guard->bytes, guard->size) != 0)
         {
@@ -195,7 +212,8 @@ static int enrage_heading_matches(rs3_context *context, const unsigned char *cac
         !memory_read(context, interface_record + 8, after, sizeof vector) ||
         memcmp(after, vector, sizeof vector) != 0 ||
         !memory_read(context, cache + UI_ENRAGE_INTERFACE * 16ull, after, sizeof pair) ||
-        memcmp(after, pair, sizeof pair) != 0 || !is_valid_utf8(text, (uint32_t)length))
+        memcmp(after, pair, sizeof pair) != 0 ||
+        !is_valid_utf8((const char *)text, (uint32_t)length))
     {
         return -1;
     }
@@ -212,6 +230,9 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
 {
     rs3_interface_observation *bank = &snapshot->interfaces[RS3_UI_BANK_PRESET - 1];
     rs3_interface_observation *enrage = &snapshot->interfaces[RS3_UI_ENRAGE - 1];
+    int december = context->target.profile == &profile_6b17ed95;
+    uint32_t manager_rva = december ? DECEMBER_UI_MANAGER_RVA : UI_MANAGER_VTABLE_RVA;
+    uint32_t lookup_rva = december ? DECEMBER_UI_LOOKUP_RVA : UI_LOOKUP_VTABLE_RVA;
     bank->reason = RS3_UI_READ_FAILED;
     enrage->reason = RS3_UI_READ_FAILED;
     if (!ui_code_matches(context))
@@ -231,9 +252,9 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
         scene_state != LAYOUT_IN_GAME_STATE ||
         !memory_read_pointer(context, world + UI_MANAGER_OFFSET, &manager) || manager == 0 ||
         !memory_read_pointer(context, manager, &vtable) ||
-        vtable != context->target.module_base + UI_MANAGER_VTABLE_RVA ||
+        vtable != context->target.module_base + manager_rva ||
         !memory_read_pointer(context, manager + UI_LOOKUP_VTABLE_OFFSET, &lookup_vtable) ||
-        lookup_vtable != context->target.module_base + UI_LOOKUP_VTABLE_RVA ||
+        lookup_vtable != context->target.module_base + lookup_rva ||
         !memory_read(context, manager + UI_ROOT_OFFSET, &root, sizeof root))
     {
         return;
@@ -273,6 +294,8 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
     unsigned read_count = 0;
     int bank_attached = 0;
     int other_bank_parent = 0;
+    int lodestone_attached = 0;
+    int other_lodestone_parent = 0;
     int enrage_attached = 0;
     int other_enrage_parent = 0;
     for (uint64_t bucket_index = 0; bucket_index < bucket_count; bucket_index++)
@@ -318,13 +341,25 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
             }
             if (child == (int32_t)UI_BANK_INTERFACE)
             {
-                if (key == (UI_DESKTOP_ROOT << 16 | UI_BANK_PARENT_COMPONENT))
+                uint32_t parent = december ? DECEMBER_BANK_PARENT : UI_BANK_PARENT_COMPONENT;
+                if (key == (UI_DESKTOP_ROOT << 16 | parent))
                 {
                     bank_attached = 1;
                 }
                 else
                 {
                     other_bank_parent = 1;
+                }
+            }
+            if (december && child == (int32_t)UI_LODESTONE_INTERFACE)
+            {
+                if (key == (UI_DESKTOP_ROOT << 16 | DECEMBER_LODESTONE_PARENT))
+                {
+                    lodestone_attached = 1;
+                }
+                else
+                {
+                    other_lodestone_parent = 1;
                 }
             }
             if (child == (int32_t)UI_ENRAGE_INTERFACE)
@@ -342,6 +377,7 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
         }
     }
     if (read_count != expected_count ||
+        (lodestone_attached && !ui_cache_has_id(context, cache_header, UI_LODESTONE_INTERFACE)) ||
         (bank_attached && !ui_cache_has_id(context, cache_header, UI_BANK_INTERFACE)) ||
         (enrage_attached && !ui_cache_has_id(context, cache_header, UI_ENRAGE_INTERFACE)))
     {
@@ -359,7 +395,7 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
             return;
         }
     }
-    int heading = enrage_attached ? enrage_heading_matches(context, cache_header) : 1;
+    int heading = !december && enrage_attached ? enrage_heading_matches(context, cache_header) : 1;
     if (!memory_read(context, bucket_address, buckets_after, bucket_bytes) ||
         memcmp(buckets, buckets_after, bucket_bytes) != 0 ||
         !memory_read(context, manager + UI_ATTACHMENT_HEADER_OFFSET, bytes, sizeof header) ||
@@ -389,6 +425,10 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
     {
         return;
     }
+    if (december && !other_lodestone_parent)
+    {
+        snapshot->lodestone_open = lodestone_attached;
+    }
     if (other_bank_parent)
     {
         bank->reason = RS3_UI_UNMAPPED;
@@ -399,7 +439,7 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
         bank->open = bank_attached;
         bank->reason = RS3_UI_CONFIRMED;
     }
-    if (other_enrage_parent || heading == 0)
+    if (december || other_enrage_parent || heading == 0)
     {
         enrage->reason = RS3_UI_UNMAPPED;
     }
@@ -570,6 +610,7 @@ uint32_t rs3_interface_sizeof(uint32_t structure)
 
 void interface_clear(rs3_snapshot *snapshot)
 {
+    snapshot->lodestone_open = -1;
     memset(&snapshot->interface_info, 0, sizeof snapshot->interface_info);
     memset(snapshot->interfaces, 0, sizeof snapshot->interfaces);
     memset(snapshot->action_bar, 0, sizeof snapshot->action_bar);
@@ -793,16 +834,16 @@ void interface_stage(rs3_context *context, rs3_snapshot *snapshot, uint64_t play
     }
     info->reason = RS3_UI_UNSUPPORTED_PROFILE;
     int primary_profile = context->target.profile == &profile_primary;
-    if (!primary_profile && context->target.profile != &profile_compatibility)
+    int december = context->target.profile == &profile_6b17ed95;
+    if (!primary_profile && !december && context->target.profile != &profile_compatibility)
     {
         return;
     }
     info->status = RS3_PARTIAL;
     info->reason =
         RS3_UI_UNMAPPED; /* Other dialogs, preset visibility and options remain unmapped. */
-    /* UI roots use primary-client code addresses. Action bars below are decoded only from the
-     * server-defined player and client variables, whose IDs are the same in both clients. */
-    if (primary_profile)
+    /* Only these two builds have verified UI attachment lookups. */
+    if (primary_profile || december)
     {
         stage_ui_roots(context, snapshot, client_address);
     }

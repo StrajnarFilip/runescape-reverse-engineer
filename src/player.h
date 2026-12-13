@@ -10,10 +10,10 @@
 #define PLAYER_PRAYER_POINTS_MASK 0x7fff
 
 /**
- * Verifies the client context and reads the base Prayer level.
+ * Verifies the client context and reads Prayer and optional Divination base levels.
  * client_address is the captured client domain context.
  */
-int player_decode_statistics(rs3_context *context, uint64_t client_address, rs3_player *player);
+int player_decode_statistics(rs3_context *context, uint64_t client_address, rs3_snapshot *snapshot);
 
 /** Reads every enum rs3_variable value from the player and client variable tables. */
 int player_read_variables(rs3_context *context, uint64_t player_address, uint64_t client_address,

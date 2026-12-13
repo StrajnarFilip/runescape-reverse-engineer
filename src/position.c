@@ -36,8 +36,9 @@ _Static_assert(POSITION_SLOT_ENTITY_OFFSET == LAYOUT_LOCAL_ACTOR_SLOT_ENTITY_OFF
 int position_player_in_scene(rs3_context *context, uint64_t *scene_client)
 {
     int32_t client_state;
-    return memory_read_pointer(context, context->target.module_base + POSITION_CLIENT_POINTER_RVA,
-                               scene_client) &&
+    return memory_read_pointer(
+               context, context->target.module_base + context->target.profile->client_ptr_rva,
+               scene_client) &&
            *scene_client != 0 &&
            memory_read(context, *scene_client + POSITION_CLIENT_STATE_OFFSET, &client_state,
                        sizeof client_state) &&

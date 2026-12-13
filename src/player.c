@@ -5,8 +5,10 @@
 #include "memory.h"
 #include "variables.h"
 
-/** Index of the Prayer skill in the client's skill array. */
+/** Skill indices in the client's skill array. */
 #define PRAYER_SKILL_INDEX        5u
+#define DIVINATION_SKILL_INDEX    25u
+#define MAX_DIVINATION_LEVEL      99
 #define MIN_SKILL_LEVEL           1
 #define MAX_SKILL_LEVEL           255
 #define MAX_LIFE_POINTS           1000000
@@ -24,8 +26,9 @@ static int variable_is_in_client_domain(unsigned variable)
     return variable == RS3_GCD_CLIENT_START || variable == RS3_GCD_CLIENT_END;
 }
 
-int player_decode_statistics(rs3_context *context, uint64_t client_address, rs3_player *player)
+int player_decode_statistics(rs3_context *context, uint64_t client_address, rs3_snapshot *snapshot)
 {
+    rs3_player *player = &snapshot->player;
     uint64_t client_vtable;
     if (!memory_read_pointer(context, client_address, &client_vtable))
     {
@@ -67,6 +70,16 @@ int player_decode_statistics(rs3_context *context, uint64_t client_address, rs3_
     if (player->prayer_base_level < MIN_SKILL_LEVEL || player->prayer_base_level > MAX_SKILL_LEVEL)
     {
         return context_fail(context, RS3_READ_FAILED, "Invalid prayer base level");
+    }
+    /* A missing optional skill must leave the established player channel usable. */
+    int32_t level;
+    uint64_t address = skill_entries + DIVINATION_SKILL_INDEX * LAYOUT_SKILL_STRIDE +
+                       LAYOUT_SKILL_BASE_LEVEL_OFFSET;
+    snapshot->divination_base_level = 0;
+    if (memory_read(context, address, &level, sizeof level) && level >= MIN_SKILL_LEVEL &&
+        level <= MAX_DIVINATION_LEVEL)
+    {
+        snapshot->divination_base_level = level;
     }
     return 1;
 }
