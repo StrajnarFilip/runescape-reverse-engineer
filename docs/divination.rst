@@ -55,8 +55,8 @@ Starting and resuming
   already prepared, including partway through the walk with an empty pack.
   A player at least as close to the rift as the destination lodestone on
   plane 0 walks directly. Distance uses eight-direction tile steps.
-* The trainer selects the highest unlocked standard tier. It checks the base
-  level while harvesting and after conversion. When a new tier unlocks, it
+* The trainer selects the highest unlocked tier with a configured route.
+  It checks the base level while harvesting and after conversion. When a new tier unlocks, it
   finishes converting any memories at the old rift, reloads preset 4 at
   Burthorpe and travels to the new colony. This also applies after starting
   with ``--resume``. Levels within one tier leave the trip uninterrupted.
@@ -76,17 +76,22 @@ Configured destinations
 ===== ============ =================== ========
 Level Colony       Lodestone           Shortcut
 ===== ============ =================== ========
-1     Pale         Draynor             D
-10    Flickering   Falador             F
-20    Bright       Varrock             V
-30    Glowing      Seers' Village      S
-40    Sparkling    Fremennik Province  Alt+F
-50    Gleaming     Karamja             K
-60    Vibrant      Oo'glog             O
-70    Lustrous     Canifis             Alt+C
-80    Brilliant    Al Kharid           A
-95    Incandescent Yanille             Y
+1–9   Pale         Draynor             D
+10–19 Flickering   Falador             F
+20–29 Bright       Varrock             V
+30–39 Glowing      Seers' Village      S
+40–49 Sparkling    Fremennik Province  Alt+F
+50–59 Gleaming     Karamja             K
+60–69 Vibrant      Oo'glog             O
+70–79 Lustrous     Canifis             Alt+C
+80–94 Brilliant    Al Kharid           A
+95–99 Incandescent Yanille             Y
 ===== ============ =================== ========
+
+At levels 85 and 90 the trainer stays at Brilliant. Automatic selection skips
+Radiant on Dragontooth Island and Luminous behind the Sophanem gates. At 95,
+it converts remaining Brilliant memories and reloads preset 4 before the
+Yanille trip.
 
 Incandescent completed an automated bank-to-colony test. Brilliant completed
 an automated walk from Al Kharid with five targets in range at arrival. A missing

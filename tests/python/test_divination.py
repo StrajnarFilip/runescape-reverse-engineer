@@ -329,6 +329,24 @@ class RecoveryTests(unittest.TestCase):
                     + [("harvest", "sparkling"), ("convert", "sparkling")] * 2,
                 )
 
+    def test_brilliant_skips_inaccessible_tiers_and_banks_at_95(self):
+        for level in (85, 90):
+            with self.subTest(level=level):
+                actions = self._run_level_change(level - 1, level, "conversion")
+                self.assertEqual(actions, [("harvest", "brilliant"), ("convert", "brilliant")] * 2)
+        actions = self._run_level_change(94, 95, "harvest")
+        self.assertEqual(
+            actions,
+            [
+                ("harvest", "brilliant"),
+                ("convert", "brilliant"),
+                "preset 4",
+                "Y",
+                ("harvest", "incandescent"),
+                ("convert", "incandescent"),
+            ],
+        )
+
     def test_unrelated_log_does_not_confirm_harvest_or_reset_timeout(self):
         game = self.game
         self.current = select_site(40).rift
@@ -375,7 +393,11 @@ class DivinationTests(unittest.TestCase):
             (1, "pale"),
             (49, "sparkling"),
             (50, "gleaming"),
-            (94, "luminous"),
+            (79, "lustrous"),
+            (80, "brilliant"),
+            (85, "brilliant"),
+            (90, "brilliant"),
+            (94, "brilliant"),
             (95, "incandescent"),
             (99, "incandescent"),
         ]:
@@ -436,11 +458,11 @@ class DivinationTests(unittest.TestCase):
         game.teleport.assert_not_called()
         game.walk.assert_called_once_with(SITE.rift, 4)
 
-    def test_unmapped_route_stops_before_banking(self):
+    def test_explicit_unmapped_route_stops_before_banking(self):
         game = Mock(reader=reader_fixture())
         game.reader.divination_level = 90
         with self.assertRaises(RuntimeError):
-            train(game, None, False, 1, False)
+            train(game, "luminous", False, 1, False)
         game.prepare.assert_not_called()
 
     def test_interrupted_trip_keeps_memories_and_avoids_teleports(self):

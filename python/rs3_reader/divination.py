@@ -50,7 +50,7 @@ class Site:
         }
 
 
-# Standard colonies. A missing shortcut leaves travel pending user calibration.
+# Only sites with a configured route participate in automatic progression.
 SITES = (
     Site(1, "pale", (3120, 3215), 29313, 29384, None, "D", (3105, 3298), 910),
     Site(10, "flickering", (3006, 3401), 29314, 29385, 29396, "F", (2967, 3403), 1055),
@@ -61,6 +61,8 @@ SITES = (
     Site(60, "vibrant", (2421, 2863), 29319, 29390, 29401, "O", (2532, 2871), 919),
     Site(70, "lustrous", (3467, 3538), 29320, 29391, 29402, "Alt+C", (3517, 3515), 357),
     Site(80, "brilliant", (3404, 3293), 29321, 29392, 29403, "A", (3297, 3184), 727),
+    # Dragontooth Island and Sophanem are inaccessible on the training route.
+    # Keep the item and rift data for explicitly requested local observations.
     Site(85, "radiant", (3804, 3551), 29322, 29393, 29404),
     Site(90, "luminous", (3314, 2657), 29323, 29394, 29405),
     Site(95, "incandescent", (2281, 3047), 29324, 29395, 29406, "Y", (2529, 3094), 567),
@@ -72,11 +74,13 @@ SITE_RADIUS = 4
 
 
 def select_site(level, name=None):
-    """Select the highest standard tier or an explicitly requested unlocked colony."""
+    """Choose the highest reachable tier, or a specific level-eligible colony by name."""
     if not level or not 1 <= level <= 99:
         raise RuntimeError("Divination base level unavailable")
     for site in reversed(SITES):
-        if site.level <= level and (not name or name == site.name):
+        if site.level > level:
+            continue
+        if name == site.name or (name is None and site.key and site.landing):
             return site
     raise RuntimeError(f"Colony {name} is unavailable at level {level}")
 
