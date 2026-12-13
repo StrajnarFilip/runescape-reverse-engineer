@@ -30,9 +30,71 @@
       "input_stopped": true
     }
   },
+  "brilliant_route_test": {
+    "completed": true,
+    "shortcut": "A",
+    "al_kharid_landing": [3297, 3184, 0],
+    "initial_planned_steps": 204,
+    "walk_clicks": 15,
+    "recovery_attempts": 0,
+    "walk_arrival": [3400, 3297, 0],
+    "rift_southwest": [3404, 3293, 0],
+    "targets_at_arrival": 5,
+    "input_stopped": true
+  },
   "manual_observations": {
     "pale": {"landing": [3105, 3298, 0], "nearby_tile": [3122, 3218, 0], "wisp": 18150},
+    "flickering": {
+      "shortcut": "F",
+      "landing_source": "Falador map location",
+      "nearby_tile": [3006, 3400, 0],
+      "wisp": 18151,
+      "spring": 18174,
+      "energy": 29314,
+      "memory": 29385,
+      "enriched_memory": 29396,
+      "ordinary_converted": 7,
+      "enriched_converted": 4
+    },
+    "bright": {
+      "shortcut": "V",
+      "landing": [3214, 3376, 0],
+      "nearby_tile": [3302, 3394, 0],
+      "wisp": 18153,
+      "spring": 18176,
+      "energy": 29315,
+      "memory": 29386,
+      "enriched_memory": 29397,
+      "ordinary_converted": 13,
+      "enriched_converted": 2
+    },
+    "glowing": {
+      "shortcut": "S",
+      "landing": [2689, 3482, 0],
+      "nearby_tile": [2733, 3415, 0],
+      "wisp": 18155,
+      "spring": 18178,
+      "energy": 29316,
+      "memory": 29387,
+      "enriched_memory": 29398,
+      "ordinary_converted": 7,
+      "enriched_converted": 6
+    },
+    "sparkling": {
+      "shortcut": "Alt+F",
+      "landing": [2712, 3677, 0],
+      "nearby_tile": [2768, 3600, 0],
+      "wisp": 18157,
+      "spring": 18180,
+      "energy": 29317,
+      "memory": 29388,
+      "enriched_memory": 29399,
+      "ordinary_converted": 12,
+      "enriched_converted": 5
+    },
     "gleaming": {
+      "shortcut": "K",
+      "landing_source": "Karamja map location",
       "nearby_tile": [2890, 3045, 0],
       "wisp": 18159,
       "spring": 18182,
@@ -41,11 +103,48 @@
       "enriched_memory": 29400,
       "ordinary_converted": 20,
       "enriched_converted": 7
+    },
+    "vibrant": {
+      "shortcut": "O",
+      "landing": [2532, 2871, 0],
+      "nearby_tile": [2422, 2865, 0],
+      "wisp": 18161,
+      "spring": 18184,
+      "energy": 29319,
+      "memory": 29390,
+      "enriched_memory": 29401,
+      "ordinary_converted": 9,
+      "enriched_converted": 3
+    },
+    "lustrous": {
+      "shortcut": "Alt+C",
+      "landing": [3517, 3515, 0],
+      "nearby_tile": [3469, 3538, 0],
+      "wisp": 18163,
+      "spring": 18186,
+      "energy": 29320,
+      "memory": 29391,
+      "enriched_memory": 29402,
+      "ordinary_converted": 10,
+      "enriched_converted": 2
+    },
+    "brilliant": {
+      "shortcut": "A",
+      "landing": [3297, 3184, 0],
+      "nearby_tile": [3404, 3295, 0],
+      "wisp": 18165,
+      "spring": 18188,
+      "energy": 29321,
+      "memory": 29392,
+      "enriched_memory": 29403,
+      "ordinary_converted": 12,
+      "enriched_converted": 5
     }
   },
   "limits": [
     "One uninterrupted level 95 test trip after calibration, not a long-duration run.",
     "The numeric 4 key left the bank open and cleared equipment in calibration. The final script clicks the visible preset and the equipment was restored.",
-    "Other colonies and additional physical display configurations lack end-to-end live validation."
+    "Other colonies and additional physical display configurations lack end-to-end live validation.",
+    "Focus pause, recovery, F12 and level transitions were exercised with simulated time and client state."
   ]
 }

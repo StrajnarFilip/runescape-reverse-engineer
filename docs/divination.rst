@@ -17,10 +17,29 @@ The second enables foreground input and ends after converting one full pack.
     python -m rs3_reader.divination
     python -m rs3_reader.divination --run --cycles 1
 
-Omit ``--cycles 1`` to keep training. Focus the game within 60 seconds and
-leave the mouse free. **Hold F12 or switch away from the game to stop input.**
-An action the game has already accepted can continue. A time limit is available
-with ``--duration SECONDS``. Select a specific client with ``--pid ID``.
+Omit ``--cycles 1`` to keep training. **F12 stops the trainer, even while paused.**
+Switching away pauses input and the recovery timer. Return to the game and
+leave the mouse free to resume. The trainer waits for stable focus and samples
+the current state again before acting. An action the game has already accepted
+can continue. An explicit ``--duration SECONDS`` limits total wall time including
+pauses. Select a specific client with ``--pid ID``.
+
+Recovering from interruptions
+-----------------------------
+
+The trainer waits for 60 seconds of foreground time without progress before
+forcing the destination teleport, even when the character is closer than the
+lodestone. It then plans a fresh walk to the rift and resumes the interrupted
+step. A partially converted pack stays in the conversion step. Recovery during
+bank preparation returns to Burthorpe. The script keeps the completed cycle count.
+
+Increasing the target energy or memory count during harvesting, reducing the
+memory count during conversion, and moving closer to the walking destination
+are progress. Repeated clicks do not reset the minute. If the player leaves
+the colony, the log records the tile, plane and interface flags. Returning and
+making progress before the deadline avoids the teleport. Failed recovery
+attempts are spaced at least a minute apart. A stale reader, process change
+or unconfigured destination still stops input.
 
 Starting and resuming
 ---------------------
@@ -36,16 +55,43 @@ Starting and resuming
   already prepared, including partway through the walk with an empty pack.
   A player at least as close to the rift as the destination lodestone on
   plane 0 walks directly. Distance uses eight-direction tile steps.
-* At level 95 and above the destination is Yanille (Y). The script chooses the
-  highest unlocked standard wisp tier and rechecks after each conversion.
-  ``--site incandescent`` pins a specific eligible tier. Pale has a Draynor
-  landing and a manual walk observation. Gleaming has gathering and rift
-  observations. Further travel calibration is pending. A missing shortcut
-  stops a fresh run before banking. A local ``--resume --site gleaming`` run
-  can start at the Gleaming rift.
+* The trainer selects the highest unlocked standard tier. It checks the base
+  level while harvesting and after conversion. When a new tier unlocks, it
+  finishes converting any memories at the old rift, reloads preset 4 at
+  Burthorpe and travels to the new colony. This also applies after starting
+  with ``--resume``. Levels within one tier leave the trip uninterrupted.
+  Use ``--site incandescent`` to stay at a specific eligible colony.
 * ``--run --test-trip`` is a bounded integration check. Start at the selected
   rift. It fills any remaining slots, converts, banks, returns and stops
   sending input after the first observed harvest gain.
+* ``--run --site brilliant --test-route --duration 300`` tests navigation only.
+  It goes to Al Kharid even when the player starts closer to the rift, unless
+  already at the lodestone. It then walks to the Brilliant colony and stops
+  before harvesting. This mode skips banking. Use ``--site`` to select another
+  unlocked destination.
+
+Configured destinations
+-----------------------
+
+===== ============ =================== ========
+Level Colony       Lodestone           Shortcut
+===== ============ =================== ========
+1     Pale         Draynor             D
+10    Flickering   Falador             F
+20    Bright       Varrock             V
+30    Glowing      Seers' Village      S
+40    Sparkling    Fremennik Province  Alt+F
+50    Gleaming     Karamja             K
+60    Vibrant      Oo'glog             O
+70    Lustrous     Canifis             Alt+C
+80    Brilliant    Al Kharid           A
+95    Incandescent Yanille             Y
+===== ============ =================== ========
+
+Incandescent completed an automated bank-to-colony test. Brilliant completed
+an automated walk from Al Kharid with five targets in range at arrival. A missing
+shortcut stops a new trip before banking. Local training with ``--resume``
+can start within four tiles of an unconfigured rift, without teleport recovery.
 
 How it chooses actions
 ----------------------
@@ -61,7 +107,7 @@ game's Walk destination under the pointer, then plans again from the actual
 arrival tile. Routes and click coordinates are never recorded for replay.
 The static map has incomplete collision information. Closed doors, other
 planes, boats and quest transitions need separate handling. If progress
-stalls the script tries another route and eventually stops.
+stalls the script tries another route before lodestone recovery.
 
 ``divination_home.py`` checks the H strokes, violet background and blue rim,
 and detects the two rows of bank preset buttons. It uses a transient client
@@ -75,7 +121,7 @@ springs. It rechecks the instance and screen point after hovering. Backpack
 changes confirm harvesting. A stack counts as one slot and urns count too.
 When all 28 slots are occupied, the trainer projects the static rift and
 waits until ordinary and enriched memories are both gone. It retries stalled
-interactions and stops on unconfirmed progress, stale state or lost focus.
+interactions locally while the recovery timer runs.
 
 Evidence and references
 -----------------------
@@ -87,7 +133,7 @@ The new profile retains SHA-256 and loaded-code signature checks.
 
 * `Jagex skill identifiers <https://developer.runescape.com/rs/game/player.html>`_
   list Divination as skill 25.
-* The `Divination training table <https://www.thecodexrs.com/guides/rs3-divination-guide>`_
+* The `Divination training table <https://runescape.wiki/w/Divination_training>`_
   informed the standard tier order. The optional quest-gated Elder colony is excluded.
 * The local terrain decoder uses the format descriptions in
   `rsmv map opcodes <https://github.com/skillbert/rsmv/tree/a92b8920b9b9842adde78822646ecad1a6f4fc15/src/opcodes>`_.

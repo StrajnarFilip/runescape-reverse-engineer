@@ -21,6 +21,9 @@ from .rotation_keys import (
 )
 
 POLL = 0.08
+STOP_POLL = 0.025
+RECOVERY_SECONDS = 60.0
+FOCUS_SETTLE_SECONDS = 0.65
 MAX_AGE_NS = 300_000_000
 STOP_KEY = KEYS["F12"].virtual_key
 BANK_ROOT = 517
@@ -36,12 +39,29 @@ MAX_LOOKAHEAD = 24
 MAX_REPLANS = 5
 HOVER_DELAY = 0.18
 ARRIVAL_TOLERANCE = 1
+LANDING_RADIUS = 3
 BANK_HEIGHT = 741
 CHEST_TILE = (2886, 3535)
 BANK_LANDING = (2899, 3544)
 BANK_RADIUS = 4
 MOUSE_BUTTONS = (1, 2, 4)
 DPI_PER_MONITOR_V2 = -4
+
+
+class StopRequestedError(RuntimeError):
+    """The user stopped the trainer with F12."""
+
+
+class FocusLostError(RuntimeError):
+    """Unwind the current interaction before waiting for the game window."""
+
+
+class NoProgressError(RuntimeError):
+    """The active step has exhausted its foreground time without progress."""
+
+
+class BlockedError(RuntimeError):
+    """A valid observation cannot advance the current step."""
 
 
 def as_tile(position):
@@ -86,12 +106,13 @@ def candidates(reader, site):
 
 
 class Game:
-    """Hold one verified client and stop on stale frames, focus loss or F12."""
+    """Pause on focus loss and stop on F12, stale state or session changes."""
 
     def __init__(self, reader, surface, deadline):
         self.reader = reader
         self.surface = surface
         self.deadline = deadline
+        self.recover_at = float("inf")
         self.identity = reader.info.pid, reader.info.process_creation_time
         self.window = None
         self.keyboard = SendInputBackend()
@@ -115,15 +136,8 @@ class Game:
         )
 
     def __enter__(self):
-        print("Focus RuneScape within 60 seconds. F12 stops input.", flush=True)
-        end = time.monotonic() + 60
-        while not self.window:
-            if time.monotonic() >= end:
-                raise RuntimeError("RuneScape did not receive focus")
-            self._check()
-            time.sleep(POLL)
-        # Allow the click that focused the game to be released before moving the cursor.
-        self.pause(0.65)
+        print("Focus RuneScape to run. F12 stops even while paused.", flush=True)
+        self.wait_for_focus()
         self.old_dpi = self.dpi(DPI_PER_MONITOR_V2)
         if not self.old_dpi:
             raise ctypes.WinError()
@@ -135,23 +149,53 @@ class Game:
         finally:
             self.dpi(self.old_dpi)
 
-    def _check(self):
-        if self.pressed(STOP_KEY) < 0 or time.monotonic() >= self.deadline:
-            raise RuntimeError("F12 or time limit reached")
+    def progress(self):
+        """Start a new minute after a confirmed change or a recovery attempt."""
+        self.recover_at = time.monotonic() + RECOVERY_SECONDS
+
+    def _check_stop(self):
+        if self.pressed(STOP_KEY) < 0:
+            raise StopRequestedError("F12 stop requested")
+        if time.monotonic() >= self.deadline:
+            raise RuntimeError("Session time limit reached")
+
+    def _focused(self):
         window = self.foreground()
         owner = wintypes.DWORD()
         self.owner(window, ctypes.byref(owner))
-        if self.window and (window != self.window or owner.value != self.identity[0]):
-            raise RuntimeError("RuneScape lost foreground focus")
-        if window and owner.value == self.identity[0]:
+        if not self.window and window and owner.value == self.identity[0]:
             self.window = window
+        return bool(self.window and window == self.window and owner.value == self.identity[0])
+
+    def wait_for_focus(self):
+        """Freeze the progress timer until the pinned window is stably focused."""
+        started = time.monotonic()
+        focused_since = None
+        while True:
+            self._check_stop()
+            now = time.monotonic()
+            if not self._focused():
+                focused_since = None
+            elif focused_since is None:
+                focused_since = now
+            elif now - focused_since >= FOCUS_SETTLE_SECONDS:
+                self.recover_at += now - started
+                return
+            time.sleep(STOP_POLL)
+
+    def _check(self):
+        self._check_stop()
+        if not self._focused():
+            raise FocusLostError("RuneScape lost foreground focus")
+        if time.monotonic() >= self.recover_at:
+            raise NoProgressError(f"No progress for {RECOVERY_SECONDS:g} seconds")
 
     def pause(self, seconds):
         """Wait cooperatively, including during key presses."""
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             self._check()
-            time.sleep(min(0.025, max(0, end - time.monotonic())))
+            time.sleep(min(STOP_POLL, max(0, end - time.monotonic())))
 
     def refresh(self):
         """Pin sample ownership and reject incomplete data before every decision."""
@@ -164,6 +208,7 @@ class Game:
                 break
             self.pause(0.04)
             reader.sample()
+        self._check()
         info = reader.info
         if (
             (info.pid, info.process_creation_time) != self.identity
@@ -180,26 +225,25 @@ class Game:
             raise RuntimeError(
                 "Invalid live frame or interface state: " + native.decode_text(info.message)
             )
-        self._check()
         return as_tile(reader.position)
 
     def _free(self):
         if bank_open(self.reader) is not False or self.reader.lodestone_open is not False:
-            raise RuntimeError("Close the bank and lodestone network before a scene action")
+            raise BlockedError("Bank or lodestone network open during a scene action")
         if self.reader.position.plane:
-            raise RuntimeError("Walking and gathering require surface plane 0")
+            raise BlockedError("Walking and gathering require surface plane 0")
 
-    def _destination_key(self, name):
+    def _interface_key(self, name, *, bank=False):
         self.refresh()
-        if bank_open(self.reader) or not self.reader.lodestone_open:
-            raise RuntimeError("Unexpected interface before " + name)
+        if bank_open(self.reader) != bank or self.reader.lodestone_open != (not bank):
+            raise BlockedError("Unexpected interface before " + name)
         _, translate = window_keyboard_layout(self.window)
         chord = resolve_layout_chord(name, translate)
         if any(
             self.pressed(key) < 0
             for key in (*USER_MODIFIERS, *MOUSE_BUTTONS, *(k.virtual_key for k in chord))
         ):
-            raise RuntimeError("Release held keys and mouse buttons")
+            raise BlockedError("Release held keys and mouse buttons")
         self.keyboard.tap(chord, 0.07, self._check, self.pause)
 
     def _project(self, tile, height, index=None):
@@ -232,7 +276,7 @@ class Game:
     def _hover(self, point, *, interface=False):
         self._check()
         if any(self.pressed(key) < 0 for key in (*USER_MODIFIERS, *MOUSE_BUTTONS)):
-            raise RuntimeError("Release held keys and mouse buttons")
+            raise BlockedError("Release held keys and mouse buttons")
         previous = self.reader.pointer_walk.menu_cycle
         scene = self.reader.combat.scene_epoch
         if not self.move(*point):
@@ -243,7 +287,7 @@ class Game:
             self._free()
         cursor = wintypes.POINT()
         if not self.cursor(ctypes.byref(cursor)) or (cursor.x, cursor.y) != point:
-            raise RuntimeError("Pointer moved during targeting")
+            raise BlockedError("Pointer moved during targeting")
         pointer = self.reader.pointer_walk
         if (
             not pointer.valid
@@ -255,25 +299,32 @@ class Game:
 
     def _click(self, point, instance=0):
         self._check()
-        self.reader.check_result(self.click(self.reader.snapshot, instance, DEFAULT_CLICK, *point))
+        result = self.click(self.reader.snapshot, instance, DEFAULT_CLICK, *point)
+        if result != native.Result.OK:
+            # The DLL checks foreground ownership again just before sending input.
+            self._check()
+            if result == native.Result.TARGET:
+                raise BlockedError("Projected target no longer available")
+            self.reader.check_result(result)
 
     def teleport(self, key, landing):
         """Only send a destination shortcut with the Lodestone Network attached."""
         self.refresh()
         if bank_open(self.reader):
-            raise RuntimeError("Bank still open")
+            self._interface_key("Esc", bank=True)
+            self._wait_ui(lambda: bank_open(self.reader) is False, "bank closure")
         if not self.reader.lodestone_open:
             point = find_button(self.window)
             self.refresh()
             if self.reader.lodestone_open or bank_open(self.reader):
-                raise RuntimeError("Interface changed during Home detection")
+                raise BlockedError("Interface changed during Home detection")
             action = self._hover(point, interface=True)
             if action != BUTTON or self.reader.lodestone_open or bank_open(self.reader):
-                raise RuntimeError(f"Home button hover not confirmed (action {action})")
+                raise BlockedError(f"Home button hover not confirmed (action {action})")
             self._click(point)
             self._wait_ui(lambda: self.reader.lodestone_open, "lodestone network")
         print(f"Teleporting with {key} to {landing}", flush=True)
-        self._destination_key(key)
+        self._interface_key(key)
         end = time.monotonic() + 30
         while time.monotonic() < end:
             self.pause(0.2)
@@ -285,13 +336,14 @@ class Game:
             if (
                 pos.valid
                 and pos.plane == 0
-                and distance(as_tile(pos), landing) <= 3
+                and distance(as_tile(pos), landing) <= LANDING_RADIUS
                 and self.reader.lodestone_open is False
             ):
                 self.pause(1.3)
-                if distance(self.refresh(), landing) <= 3:
+                if distance(self.refresh(), landing) <= LANDING_RADIUS:
+                    self.progress()
                     return
-        raise RuntimeError(f"Did not arrive at {landing}")
+        raise BlockedError(f"Did not arrive at {landing}")
 
     def _wait_ui(self, condition, name):
         end = time.monotonic() + 10
@@ -301,7 +353,7 @@ class Game:
             if condition():
                 self.pause(0.25)
                 return
-        raise RuntimeError("Timed out waiting for " + name)
+        raise BlockedError("Timed out waiting for " + name)
 
     def _walk_click(self, path):
         # Take the farthest visible path point whose actual hover resolves to the route.
@@ -326,23 +378,23 @@ class Game:
         return None
 
     def walk(self, goal, radius):
-        """Replan after each observed stop. Rejected destinations cost no extra clicks."""
+        """Replan after each observed stop and return the actual arrival tile."""
         avoid = set()
         previous_path = None
         failures = 0
-        end = time.monotonic() + 300
-        while time.monotonic() < end:
+        closest = distance(self.refresh(), goal)
+        while True:
             current = self.refresh()
             self._free()
             if distance(current, goal) <= radius:
-                return
+                return current
             path = route(self.surface, current, goal, radius, avoid)
             if previous_path is not None and len(path) >= previous_path:
                 failures += 1
             else:
                 failures = 0
             if failures >= MAX_REPLANS:
-                raise RuntimeError(f"No walking progress at {current} toward {goal}")
+                raise BlockedError(f"No walking progress at {current} toward {goal}")
             previous_path = len(path)
             if self.refresh() != current:
                 continue
@@ -357,25 +409,28 @@ class Game:
             if target is None:
                 if self.refresh() != current:
                     continue
-                raise RuntimeError(
+                raise BlockedError(
                     f"No visible walk target at {current}. Zoom out and clear overlays."
                 )
             print(f"Walking {current} -> {target} ({len(path)} steps remaining)", flush=True)
             last = current
             changed = time.monotonic()
-            while time.monotonic() < end:
+            while True:
                 self.pause(0.12)
                 current = self.refresh()
                 self._free()
                 if current != last:
                     last, changed = current, time.monotonic()
+                    remaining = distance(current, goal)
+                    if remaining < closest:
+                        closest = remaining
+                        self.progress()
                 if current == target:
                     self.pause(0.15)
                     break
                 if time.monotonic() - changed > 2.4:
                     avoid.add(target)
                     break
-        raise RuntimeError("Walking timed out")
 
     def _object(self, tiles, heights, action):
         self.refresh()
@@ -396,7 +451,7 @@ class Game:
                 if hovered == action:
                     self._click(point)
                     return
-        raise RuntimeError(f"No confirmed action {action} over {tiles[0]}, observed {observed}")
+        raise BlockedError(f"No confirmed action {action} over {tiles[0]}, observed {observed}")
 
     def prepare(self):
         """Visit Burthorpe and request preset 4 once, after bank-root confirmation."""
@@ -413,14 +468,15 @@ class Game:
                 [CHEST_TILE], [BANK_HEIGHT + offset for offset in (250, 150, 350, 50)], CHEST
             )
             self._wait_ui(lambda: bank_open(self.reader), "Burthorpe bank")
+            self.progress()
         print("Bank open. Loading preset 4.", flush=True)
         point = find_button(self.window, preset_four)
         self.refresh()
         if bank_open(self.reader) is not True:
-            raise RuntimeError("Bank closed before preset selection")
+            raise BlockedError("Bank closed before preset selection")
         action = self._hover(point, interface=True)
         if action != BUTTON or bank_open(self.reader) is not True:
-            raise RuntimeError(f"Preset button hover not confirmed (action {action})")
+            raise BlockedError(f"Preset button hover not confirmed (action {action})")
         self._click(point)
         self._wait_ui(lambda: bank_open(self.reader) is False, "preset bank closure")
         self.pause(0.55)

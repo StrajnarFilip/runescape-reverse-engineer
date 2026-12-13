@@ -27,6 +27,10 @@ DIAGONALS = ((-1, 1), (1, 1), (1, -1), (-1, -1))
 Tile = tuple[int, int]
 
 
+class RouteUnavailableError(RuntimeError):
+    """The search found no usable route from the current tile."""
+
+
 def distance(start: Tile, end: Tile):
     """Minimum number of eight-direction steps on an open map."""
     return max(abs(start[0] - end[0]), abs(start[1] - end[1]))
@@ -262,4 +266,4 @@ def route(surface, start, goal, radius, avoid=frozenset()):
                 parents[neighbor] = current
                 costs[neighbor] = total
                 heapq.heappush(queue, (total + heuristic(neighbor), total, neighbor))
-    raise RuntimeError(f"No surface route found from {start} to {goal}")
+    raise RouteUnavailableError(f"No surface route found from {start} to {goal}")

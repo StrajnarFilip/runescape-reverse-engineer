@@ -7,10 +7,23 @@ import sqlite3
 import time
 from contextlib import closing
 from dataclasses import dataclass
+from functools import partial
 
 from . import native
-from .divination_live import Game, as_tile, bank_open, candidates
-from .divination_path import SurfaceMap, Tile, distance
+from .divination_home import ButtonUnavailableError
+from .divination_live import (
+    BANK_LANDING,
+    LANDING_RADIUS,
+    BlockedError,
+    FocusLostError,
+    Game,
+    NoProgressError,
+    StopRequestedError,
+    as_tile,
+    bank_open,
+    candidates,
+)
+from .divination_path import RouteUnavailableError, SurfaceMap, Tile, distance
 
 
 @dataclass(frozen=True)
@@ -40,20 +53,21 @@ class Site:
 # Standard colonies. A missing shortcut leaves travel pending user calibration.
 SITES = (
     Site(1, "pale", (3120, 3215), 29313, 29384, None, "D", (3105, 3298), 910),
-    Site(10, "flickering", (3006, 3401), 29314, 29385, 29396),
-    Site(20, "bright", (3302, 3395), 29315, 29386, 29397),
-    Site(30, "glowing", (2734, 3412), 29316, 29387, 29398),
-    Site(40, "sparkling", (2768, 3598), 29317, 29388, 29399),
-    Site(50, "gleaming", (2889, 3046), 29318, 29389, 29400, height=1271),
-    Site(60, "vibrant", (2421, 2863), 29319, 29390, 29401),
-    Site(70, "lustrous", (3467, 3538), 29320, 29391, 29402),
-    Site(80, "brilliant", (3404, 3293), 29321, 29392, 29403),
+    Site(10, "flickering", (3006, 3401), 29314, 29385, 29396, "F", (2967, 3403), 1055),
+    Site(20, "bright", (3302, 3395), 29315, 29386, 29397, "V", (3214, 3376), 951),
+    Site(30, "glowing", (2734, 3412), 29316, 29387, 29398, "S", (2689, 3482), 837),
+    Site(40, "sparkling", (2768, 3598), 29317, 29388, 29399, "Alt+F", (2712, 3677), 951),
+    Site(50, "gleaming", (2889, 3046), 29318, 29389, 29400, "K", (2761, 3147), 1271),
+    Site(60, "vibrant", (2421, 2863), 29319, 29390, 29401, "O", (2532, 2871), 919),
+    Site(70, "lustrous", (3467, 3538), 29320, 29391, 29402, "Alt+C", (3517, 3515), 357),
+    Site(80, "brilliant", (3404, 3293), 29321, 29392, 29403, "A", (3297, 3184), 727),
     Site(85, "radiant", (3804, 3551), 29322, 29393, 29404),
     Site(90, "luminous", (3314, 2657), 29323, 29394, 29405),
     Site(95, "incandescent", (2281, 3047), 29324, 29395, 29406, "Y", (2529, 3094), 567),
 )
-STALL_SECONDS = 12
-MAX_ATTEMPTS = 3
+RETRY_SECONDS = 12
+POLL_SECONDS = 0.25
+COLONY_RADIUS = 20
 SITE_RADIUS = 4
 
 
@@ -121,61 +135,146 @@ def travel(game, site):
     game.walk(site.rift, SITE_RADIUS)
 
 
-def train_phase(game, site, *, converting, first_gain=False):
-    """Let one interaction continue while the expected inventory totals change."""
-    failures = 0
-    while failures < MAX_ATTEMPTS:
-        game.refresh()
-        before = backpack(game.reader, site)
-        starting_count = before.memories
-        if converting:
-            if not before.memories:
-                if before.full:
-                    raise RuntimeError("Full backpack without convertible memories")
-                return
-            print(f"Converting {before.memories} memories", flush=True)
-            game.convert(site)
-        else:
-            if before.full:
-                return
-            if not game.harvest(site):
-                failures += 1
-                game.pause(1.0)
+def run_step(game, site, operation, *, banking=False, from_lodestone=False):
+    """Retry the same step after a focus pause or a confirmed lodestone return."""
+    game.progress()
+    step = "teleport" if from_lodestone else "active"
+    while True:
+        try:
+            if step == "blocked":
+                # The foreground clock still runs. Keep checking F12 and session validity.
+                game.pause(POLL_SECONDS)
+                game.refresh()
                 continue
-        changed = time.monotonic()
-        while time.monotonic() - changed < STALL_SECONDS:
-            game.pause(0.25)
-            current = game.refresh()
-            if (
-                bank_open(game.reader)
-                or game.reader.lodestone_open
-                or distance(current, site.rift) > 20
-                or game.reader.position.plane
-            ):
-                raise RuntimeError("Unexpected interface or departure from the colony")
-            after = backpack(game.reader, site)
+            if step == "teleport":
+                if banking:
+                    game.teleport("B", BANK_LANDING)
+                    step = "active"
+                else:
+                    game.teleport(site.key, site.landing)
+                    step = "return"
+            if step == "return":
+                game.walk(site.rift, SITE_RADIUS)
+                step = "active"
+                game.progress()
+            return operation()
+        except FocusLostError:
+            # Discard any old projected pixel. Re-enter the step from a fresh observation.
+            print("Paused while unfocused. F12 stops the trainer.", flush=True)
+            game.wait_for_focus()
+            print("Focus restored, rechecking state", flush=True)
+        except (BlockedError, ButtonUnavailableError, RouteUnavailableError) as error:
+            print(f"Waiting for recovery after {error}", flush=True)
+            step = "blocked"
+        except NoProgressError as error:
+            if site is None:
+                raise
+            if not banking and (not site.key or not site.landing):
+                raise RuntimeError(f"No recovery lodestone for {site.name}") from error
+            key = "B" if banking else site.key
+            print(f"{error}. Recovering via lodestone {key}", flush=True)
+            # One attempt per minute even if the network or teleport fails.
+            game.progress()
+            step = "teleport"
+
+
+def check_route(game, name):
+    """Make one trip from the selected lodestone, stopping before any colony action."""
+    position = run_step(game, None, game.refresh)
+    site = select_site(game.reader.divination_level, name)
+    if not site.key or not site.landing:
+        raise RuntimeError(f"No recorded lodestone for {site.name}")
+    if game.reader.position.plane or distance(position, site.landing) > LANDING_RADIUS:
+        arrival = run_step(game, site, game.refresh, from_lodestone=True)
+    else:
+        arrival = run_step(game, site, partial(game.walk, site.rift, SITE_RADIUS))
+    remaining = distance(arrival, site.rift)
+    if game.reader.position.plane or remaining > SITE_RADIUS:
+        raise RuntimeError(f"Arrival at {site.name} could not be confirmed")
+    print(
+        f"Arrived at {arrival}, {remaining} tiles from {site.name} rift, "
+        f"{len(candidates(game.reader, site))} targets. Route test complete.",
+        flush=True,
+    )
+
+
+def train_phase(game, site, *, converting, first_gain=False, auto_advance=False):
+    """Retry local interactions while only confirmed inventory changes reset recovery."""
+    before = None
+    retry_at = 0.0
+    interruption = None
+    while True:
+        current = game.refresh()
+        plane = game.reader.position.plane
+        bank = bank_open(game.reader)
+        network = game.reader.lodestone_open
+        outside = bool(plane or distance(current, site.rift) > COLONY_RADIUS)
+        if outside or bank or network:
+            reason = (outside, plane, bank, network)
+            if reason != interruption:
+                print(
+                    f"Waiting at {current} plane={plane} outside={outside} "
+                    f"bank={bank} network={network}",
+                    flush=True,
+                )
+                interruption = reason
+            game.pause(POLL_SECONDS)
+            continue
+
+        pack = backpack(game.reader, site)
+        if not converting and auto_advance and select_site(game.reader.divination_level) != site:
+            print(f"New colony unlocked with {pack.memories} memories left", flush=True)
+            return
+        if converting and not pack.memories:
+            if pack.full:
+                raise RuntimeError("Full backpack without convertible memories")
+            print("All memories converted", flush=True)
+            return
+        if not converting and pack.full:
+            print(f"Harvest confirmed {pack}", flush=True)
+            return
+        if interruption:
+            print("Colony available again", flush=True)
+            retry_at = 0.0
+            interruption = None
+        if before is not None:
             if converting:
-                progress = after.memories < before.memories
-                if after.memories == 0:
-                    print("All memories converted", flush=True)
-                    return
+                progress = pack.memories < before.memories
             else:
-                progress = after.memories > before.memories or after.energy > before.energy
-                if after.full or (first_gain and progress):
-                    print(f"Harvest confirmed {after}", flush=True)
-                    return
+                progress = pack.memories > before.memories or pack.energy > before.energy
             if progress:
-                changed = time.monotonic()
-            before = after
-        # A spring can expire mid-pack. Count consecutive unsuccessful clicks only.
-        failures = failures + 1 if starting_count == before.memories else 0
-        print(f"Progress stalled with {before.memories} memories, retrying", flush=True)
-    raise RuntimeError("Could not confirm conversion" if converting else "No confirmed harvest")
+                game.progress()
+                retry_at = time.monotonic() + RETRY_SECONDS
+                if first_gain and not converting:
+                    print(f"Harvest confirmed {pack}", flush=True)
+                    return
+        before = pack
+        if time.monotonic() >= retry_at:
+            if converting:
+                print(f"Converting {pack.memories} memories", flush=True)
+                game.convert(site)
+                retry_at = time.monotonic() + RETRY_SECONDS
+            elif game.harvest(site):
+                retry_at = time.monotonic() + RETRY_SECONDS
+            else:
+                retry_at = time.monotonic() + 1
+        game.pause(POLL_SECONDS)
+
+
+def begin_trip(game, site, *, resume=False):
+    """Load the preset before travelling to a new colony, including after a tier change."""
+    if not resume:
+        if not site.landing or not site.key:
+            raise RuntimeError(f"No recorded lodestone for {site.name}. Stopping before banking.")
+        run_step(game, site, game.prepare, banking=True)
+        if backpack(game.reader, site).used:
+            raise RuntimeError("Preset 4 did not produce the expected empty backpack")
+    run_step(game, site, partial(travel, game, site))
 
 
 def train(game, name, resume, cycles, test_trip):
-    """Bank once for a fresh run, then gather and convert until stopped."""
-    game.refresh()
+    """Gather and convert, starting a fresh trip whenever the selected tier changes."""
+    run_step(game, None, game.refresh)
     site = select_site(game.reader.divination_level, name)
     position = as_tile(game.reader.position)
     pack = backpack(game.reader, site)
@@ -197,35 +296,43 @@ def train(game, name, resume, cycles, test_trip):
         if distance(as_tile(game.reader.position), site.rift) > SITE_RADIUS:
             raise RuntimeError("Test trip must start at the selected rift")
         if not backpack(game.reader, site).full:
-            train_phase(game, site, converting=False)
-        train_phase(game, site, converting=True)
-    if not resume:
-        if not site.landing:
-            raise RuntimeError(f"No recorded lodestone for {site.name}. Stopping before banking.")
-        game.prepare()
-        if backpack(game.reader, site).used:
-            raise RuntimeError("Preset 4 did not produce the expected empty backpack")
-    travel(game, site)
+            run_step(game, site, partial(train_phase, game, site, converting=False))
+        run_step(game, site, partial(train_phase, game, site, converting=True))
+    begin_trip(game, site, resume=resume)
     completed = 0
     while not cycles or completed < cycles:
-        train_phase(game, site, converting=False, first_gain=test_trip)
+        gather = partial(
+            train_phase,
+            game,
+            site,
+            converting=False,
+            first_gain=test_trip,
+            auto_advance=name is None and not test_trip,
+        )
+        run_step(game, site, gather)
         if test_trip:
             return
-        train_phase(game, site, converting=True)
-        completed += 1
-        if cycles and completed >= cycles:
-            return
         next_site = select_site(game.reader.divination_level, name)
+        if next_site == site or backpack(game.reader, site).memories:
+            run_step(game, site, partial(train_phase, game, site, converting=True))
+            completed += 1
+            if cycles and completed >= cycles:
+                return
+            # Conversion itself can award the XP that unlocks the next tier.
+            next_site = select_site(game.reader.divination_level, name)
         if next_site != site:
+            print(f"Banking before moving from {site.name} to {next_site.name}", flush=True)
             site = next_site
-            travel(game, site)
+            begin_trip(game, site)
 
 
 def main(argv=None):
     """Observe by default. Only an explicit --run starts foreground input."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pid", type=int)
-    parser.add_argument("--site", choices=[site.name for site in SITES])
+    parser.add_argument(
+        "--site", choices=[site.name for site in SITES], help="stay at this unlocked colony"
+    )
     parser.add_argument("--run", action="store_true", help="enable foreground input, F12 stops")
     parser.add_argument("--resume", action="store_true", help="preset already loaded, skip bank")
     parser.add_argument(
@@ -233,11 +340,18 @@ def main(argv=None):
     )
     parser.add_argument("--duration", type=int, default=0, help="time limit in seconds")
     parser.add_argument(
+        "--test-route",
+        action="store_true",
+        help="start from the selected lodestone and stop at the rift, skipping the bank",
+    )
+    parser.add_argument(
         "--test-trip",
         action="store_true",
         help="fill and convert at site, bank, return and stop at first gain",
     )
     args = parser.parse_args(argv)
+    if args.test_route and (args.test_trip or args.resume or args.cycles):
+        parser.error("--test-route cannot be combined with --test-trip, --resume or --cycles")
     if args.duration < 0 or args.cycles < 0 or args.test_trip and args.resume:
         parser.error("Use nonnegative limits and choose either --resume or --test-trip")
     try:
@@ -267,7 +381,12 @@ def main(argv=None):
             if args.run:
                 deadline = time.monotonic() + args.duration if args.duration else float("inf")
                 with closing(SurfaceMap()) as surface, Game(reader, surface, deadline) as game:
-                    train(game, args.site, args.resume, args.cycles, args.test_trip)
+                    if args.test_route:
+                        check_route(game, args.site)
+                    else:
+                        train(game, args.site, args.resume, args.cycles, args.test_trip)
+    except StopRequestedError as stop:
+        print(stop, flush=True)
     except (RuntimeError, ValueError, OSError, KeyError, sqlite3.Error) as error:
         parser.exit(1, f"Stopped: {error}\n")
 

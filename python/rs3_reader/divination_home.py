@@ -17,6 +17,10 @@ BITMAP_HEADER_BYTES = 40
 PIXEL_BYTES = 4
 
 
+class ButtonUnavailableError(RuntimeError):
+    """The visible controls cannot be located unambiguously."""
+
+
 def home_button(pixels, width, height):
     """Return one unambiguous client-relative centre from a top-down BGRX image."""
     if len(pixels) != width * height * PIXEL_BYTES:
@@ -180,5 +184,7 @@ def find_button(window, locate=home_button):
             release(window, source)
     point = locate(pixels.raw, width, height)
     if point is None:
-        raise RuntimeError(f"Cannot uniquely locate {locate.__name__}. Keep it unobscured.")
+        raise ButtonUnavailableError(
+            f"Cannot uniquely locate {locate.__name__}. Keep it unobscured."
+        )
     return origin.x + point[0], origin.y + point[1]
