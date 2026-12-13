@@ -8,16 +8,15 @@ numbered preset grid available. Burthorpe is used for bank trips. Preset 4
 should leave an empty backpack. Set the rift's preferred conversion mode in
 game. The trainer uses the existing Convert memories action.
 
-Run from the checkout in PowerShell. The first command inspects one frame.
-The second enables foreground input and ends after converting one full pack.
+From the project folder, start training and focus RuneScape.
+The launcher loads the reader and enables foreground input automatically.
 
 .. code-block:: powershell
 
-    $env:PYTHONPATH = "python"
-    python -m rs3_reader.divination
-    python -m rs3_reader.divination --run --cycles 1
+    python divination.py
 
-Omit ``--cycles 1`` to keep training. **F12 stops the trainer, even while paused.**
+Use ``python divination.py --cycles 1`` for one conversion.
+**F12 stops the trainer, even while paused.**
 Switching away pauses input and the recovery timer. Return to the game and
 leave the mouse free to resume. The trainer waits for stable focus and samples
 the current state again before acting. An action the game has already accepted

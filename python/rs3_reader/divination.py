@@ -436,9 +436,9 @@ def train(game, name, resume, cycles, test_trip):
             begin_trip(game, site)
 
 
-def main(argv=None):
+def main(argv=None, *, description=__doc__):
     """Observe by default. Only an explicit --run starts foreground input."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--pid", type=int)
     parser.add_argument(
         "--site",
