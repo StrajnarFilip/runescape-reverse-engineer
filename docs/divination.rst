@@ -56,8 +56,9 @@ Starting and resuming
 * A fresh run away from the colony clicks the visible H, confirms that the
   network is open and presses B. The script walks to Burthorpe's chest if it
   starts closer than the bank lodestone. An already open bank can be used
-  directly. Once the bank is open, it finds the numbered buttons, clicks
-  preset 4 and waits for closure and an empty backpack. An empty backpack
+  directly. Once the bank is confirmed open, it presses F4. If the bank
+  stays open for three seconds, it locates and checks the preset 4 button
+  before clicking. Both paths require closure and an empty backpack. An empty backpack
   alone cannot prove every piece of equipment was available.
 * If the reader sees a matching wisp or spring at the selected colony and the
   player is nearby, the trainer skips banking even with an empty backpack.

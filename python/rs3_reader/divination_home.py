@@ -84,7 +84,7 @@ PRESET_BORDER = re.compile(rb"(?:[\x32-\x64][\x50-\x87][\x60-\x98]\0){12,80}")
 
 
 def preset_four(pixels, width, height):
-    """Find both six-button preset rows and require light digits on the dark keys."""
+    """Locate preset 4 on a full grid or a grid with disabled lower presets."""
     aligned = bytearray(pixels)
     aligned[3::PIXEL_BYTES] = bytes(width * height)
     rows = {}
@@ -94,21 +94,32 @@ def preset_four(pixels, width, height):
         rows.setdefault(y, []).append(x)
     found = set()
     for y, centers in rows.items():
-        for index in range(len(centers) - 5):
-            row = centers[index : index + 6]
-            pitch = (row[-1] - row[0]) / 5
+        for index in range(len(centers) - 4):
+            row = centers[index : index + 5]
+            pitch = (row[-1] - row[0]) / 4
             if not 19 <= pitch <= 95 or any(
                 abs(x - row[0] - column * pitch) > 2 for column, x in enumerate(row)
             ):
                 continue
+            sixth = round(row[0] + 5 * pitch)
+            radius = round(pitch / 6)
+            cy = y + round(0.44 * pitch)
+            if row[0] < radius or sixth + radius >= width:
+                continue
             for gap in range(round(0.94 * pitch), round(1.12 * pitch) + 1):
                 second = rows.get(y + gap, [])
-                if not all(any(abs(x - other) <= 2 for other in second) for x in row):
+                if cy + gap + radius >= height or not second:
                     continue
-                # Check the nine numbered keys. Exclude the two controls and familiar icon.
-                cy = y + round(0.44 * pitch)
-                radius = round(pitch / 6)
-                if cy + gap + radius >= height or row[0] < radius:
+                borders = [any(abs(x - other) <= 2 for other in second) for x in (*row, sixth)]
+                if not all(borders[i] for i in (0, 1, 4, 5)):
+                    continue
+                # Locked 8/9 and the familiar icon can have dark borders. Require
+                # the gold play and settings icons to anchor this alternate layout.
+                controls = all(
+                    _gold_control(aligned, width, x, cy + gap, radius) for x in (row[4], sixth)
+                )
+                full = all(borders) and any(abs(x - sixth) <= 2 for x in centers)
+                if not controls and not full:
                     continue
                 if all(
                     any(
@@ -117,7 +128,7 @@ def preset_four(pixels, width, height):
                         for offset_x in range(-radius, radius + 1)
                         for pos in [((ty + offset_y) * width + x + offset_x) * PIXEL_BYTES]
                     )
-                    for ty, keys in ((cy, row[:5]), (cy + gap, row[:4]))
+                    for ty, keys in ((cy, row), (cy + gap, row[:2] if controls else row[:4]))
                     for x in keys
                 ):
                     found.add((row[3], cy))
@@ -125,6 +136,18 @@ def preset_four(pixels, width, height):
         return None
     x, y = min(found)
     return (x, y) if all(abs(a - x) <= 2 and abs(b - y) <= 2 for a, b in found) else None
+
+
+def _gold_control(pixels, width, x, y, radius):
+    """Require a substantial gold area within the button interior."""
+    count = 0
+    for row in range(y - radius, y + radius + 1):
+        for column in range(x - radius, x + radius + 1):
+            start = (row * width + column) * PIXEL_BYTES
+            blue, green, red = pixels[start : start + 3]
+            if red > 150 and green > 100 and red > blue + 45:
+                count += 1
+    return count >= radius * radius
 
 
 def find_button(window, locate=home_button):

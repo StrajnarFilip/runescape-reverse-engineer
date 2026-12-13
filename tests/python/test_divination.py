@@ -126,6 +126,28 @@ class RecoveryTests(unittest.TestCase):
         game.convert.assert_called_once_with(SITE)
         game.harvest.assert_not_called()
 
+    def test_preset_f4_only_falls_back_while_bank_remains_open(self):
+        game = self.game
+        game.window = 1
+        bank = game.reader.interfaces[0]
+        game._hover = Mock(return_value=57)
+        game._click = Mock(side_effect=lambda point: setattr(bank, "open", 0))
+        with patch("rs3_reader.divination_live.find_button", return_value=(15, 20)) as find:
+            bank.open = 1
+            game._interface_key = Mock(side_effect=lambda *a, **k: setattr(bank, "open", 0))
+            game.prepare()
+            game._interface_key.assert_called_once_with("F4", bank=True)
+            find.assert_not_called()
+            bank.open = 1
+            game._interface_key = Mock()
+            game.prepare()
+            game._interface_key.assert_called_once_with("F4", bank=True)
+            game._click.assert_called_once_with((15, 20))
+
+    def test_preset_key_refused_outside_bank(self):
+        with self.assertRaises(BlockedError):
+            self.game._interface_key("F4", bank=True)
+
     def test_failed_local_walk_falls_back_to_the_lodestone(self):
         game = self.game
         self.current = (SITE.rift[0] + 30, SITE.rift[1])
@@ -811,6 +833,21 @@ class DivinationTests(unittest.TestCase):
                     for column in range(center - pitch // 3, center + pitch // 3):
                         paint(column, top, (76, 108, 126))
                     paint(center, top + round(pitch * 0.44), (205, 210, 220))
+            self.assertEqual(
+                preset_four(image, width, height), (130 + pitch * 3, 70 + round(pitch * 0.44))
+            )
+            # The familiar and locked presets 8/9 have no bright top border.
+            for top, index in ((70, 5), (70 + pitch, 2), (70 + pitch, 3)):
+                center = 130 + index * pitch
+                for column in range(center - pitch // 3, center + pitch // 3):
+                    paint(column, top, (0, 0, 0))
+            self.assertIsNone(preset_four(image, width, height))
+            for index in (4, 5):
+                center = 130 + index * pitch
+                cy = 70 + pitch + round(pitch * 0.44)
+                for x in range(center - pitch // 8, center + pitch // 8):
+                    for y in range(cy - pitch // 8, cy + pitch // 8):
+                        paint(x, y, (70, 160, 205))
             self.assertEqual(
                 preset_four(image, width, height), (130 + pitch * 3, 70 + round(pitch * 0.44))
             )

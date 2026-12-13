@@ -45,6 +45,7 @@ BANK_HEIGHT = 741
 CHEST_TILE = (2886, 3535)
 BANK_LANDING = (2899, 3544)
 BANK_RADIUS = 4
+PRESET_KEY_TIMEOUT = 3.0
 RIFT_INTERACTION_RADIUS = 5
 LODESTONES = {
     "A": native.Lodestone.AL_KHARID,
@@ -284,7 +285,9 @@ class Game:
         self.refresh()
         if bank_open(self.reader) != bank or self.reader.lodestone_open != (not bank):
             raise BlockedError("Unexpected interface before " + name)
-        if name != "Esc":
+        if bank and name not in ("Esc", "F4"):
+            raise BlockedError("Unexpected bank shortcut")
+        if not bank and name != "Esc":
             require_lodestone(self.reader, name)
         _, translate = window_keyboard_layout(self.window)
         chord = resolve_layout_chord(name, translate)
@@ -524,9 +527,29 @@ class Game:
             )
             self._wait_ui(lambda: bank_open(self.reader), "Burthorpe bank")
             self.progress()
-        print("Bank open. Loading preset 4.", flush=True)
+        print("Bank open. Loading preset 4 with F4.", flush=True)
+        self._interface_key("F4", bank=True)
+        deadline = time.monotonic() + PRESET_KEY_TIMEOUT
+        while time.monotonic() < deadline:
+            self.pause(POLL)
+            self.refresh()
+            if bank_open(self.reader) is False:
+                break
+        else:
+            print("Bank still open. Checking preset 4 button.", flush=True)
+            self._click_preset_four()
+        self.pause(0.55)
+        self.refresh()
+
+    def _click_preset_four(self):
+        """Click the numbered control only if the bank remains open after F4."""
+        self.refresh()
+        if bank_open(self.reader) is False:
+            return
         point = find_button(self.window, preset_four)
         self.refresh()
+        if bank_open(self.reader) is False:
+            return
         if bank_open(self.reader) is not True:
             raise BlockedError("Bank closed before preset selection")
         action = self._hover(point, interface=True)
@@ -534,8 +557,6 @@ class Game:
             raise BlockedError(f"Preset button hover not confirmed (action {action})")
         self._click(point)
         self._wait_ui(lambda: bank_open(self.reader) is False, "preset bank closure")
-        self.pause(0.55)
-        self.refresh()
 
     def convert(self, site):
         """Try the centre of the static two-by-two rift, then its component tiles."""
