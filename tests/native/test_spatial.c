@@ -384,19 +384,24 @@ static void pointer_payload_for(const client_profile *profile)
     assert(rs3_snapshot_pointer_object(NULL, &tile, sizeof tile) == -1);
     assert(rs3_snapshot_pointer_object(test_fixture->snapshot, &tile, 1) == -1);
     assert(rs3_snapshot_pointer_object(test_fixture->snapshot, &tile, sizeof tile) == -1);
-    const uint64_t object_action = FIXTURE_MODULE_BASE + 0x16c7e20;
+    const uint64_t object_action = FIXTURE_MODULE_BASE + 0x16c7dc0;
     fixture_add_block(test_fixture, object_action + 0x40, sizeof(uint32_t));
-    fixture_put_u32(test_fixture, object_action + 0x40, 3);
+    fixture_put_u32(test_fixture, object_action + 0x40, 2);
     fixture_put_u64(test_fixture, entry + 0x38, object_action);
-    fixture_put_u32(test_fixture, entry + data_offset, 69836);
+    fixture_put_u32(test_fixture, entry + data_offset, 69829);
+    fixture_put_u32(test_fixture, entry + data_offset + 4, 3296);
+    fixture_put_u32(test_fixture, entry + data_offset + 8, 3184);
     spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
     assert(rs3_snapshot_pointer_object(test_fixture->snapshot, &tile, sizeof tile) ==
-           (profile == &profile_6b17ed95 ? 69836 : -1));
+           (profile == &profile_6b17ed95 ? 69829 : -1));
     if (profile == &profile_6b17ed95)
     {
-        assert(tile.valid && tile.x == 13266 && tile.y == 5095 && tile.plane == 1);
+        assert(tile.valid && tile.x == 3296 && tile.y == 3184 && tile.plane == 1);
     }
     assert(!test_fixture->snapshot->pointer_walk.tile.valid);
+    fixture_put_u32(test_fixture, object_action + 0x40, 3);
+    spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
+    assert(rs3_snapshot_pointer_object(test_fixture->snapshot, &tile, sizeof tile) == -1);
     fixture_put_u64(test_fixture, entry + 0x38, walk_action);
 
     fixture_put_u32(test_fixture, entry + data_offset, 1);

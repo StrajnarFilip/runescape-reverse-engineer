@@ -66,15 +66,22 @@ sampled game process. A world hostname must resolve back to its peer address.
 The world lists in ``lodestone_world.py`` reflect bit 0 of the 14 December
 2026 client world list. Recheck them when Jagex changes world assignments.
 The script limits ambiguous, unknown and free worlds to F2P destinations
-and shortcuts, including explicit CLI choices. A change to a pinned set of
-connections stops the run before the next click or key. Refresh after hopping.
+and shortcuts, including explicit CLI choices. The script pins confirmed
+world connections. Other client connections may open or close during travel.
+Losing a pinned world connection stops the run before the next click or key.
+Refresh after hopping.
 
 Travel uses the installed map, previously activated
 `network shortcuts <https://runescape.wiki/w/Lodestone_Network>`_
 and the current player tile. A placement is the corner of the lodestone's
-footprint. The expected teleport landing is one tile east of that corner,
-with the shared travel code checking observed arrival. A projected object
+footprint. The expected teleport landing is one tile east of that corner.
+The unlocker waits for the player to leave the centre of the stone after
+teleporting. If the menu briefly shows only Cancel it samples the same
+cursor position once more before trying another point. A projected object
 must match the primary action, expected ID, footprint and player plane.
+The unlocker prefers paths without wall crossings. Within six tiles of the
+lodestone centre it waits for the camera to settle before aiming. It checks
+different heights over the same tile before trying an adjacent tile.
 After clicking Activate, the unlocker waits 10 seconds for the cutscene
 before checking the activation flag, even if the flag changes immediately.
 F12 still stops the run during the wait. Only an observed activation counts
@@ -99,9 +106,15 @@ Validation
 ----------
 
 The December cache contained all 29 configured placements and the 26
-configured inactive variants with Activate. World 19 matched the F2P filter
-during a read-only check. The picker was checked in both layouts. Offline
-tests cover filtering, activation state, wrong hovers, interruption and CLI
-behavior. Route simulations used installed terrain and simulated arrivals.
-Live activation clicks, cave transitions, the Wilderness crossing and world
-hopping remain unverified.
+configured inactive variants with Activate. The picker was checked in both
+layouts. On 14 December 2026 the World 19 F2P run confirmed five new unlocks
+across three attempts. Al Kharid, Draynor, Varrock, Taverley and Wilderness
+Crater all reported action 2 on their mapped placements. The run crossed the
+Wilderness wall at Edgeville. A final check after returning to Al Kharid
+reported all ten quest-free F2P destinations active.
+
+The direct Falador route stalled at a closed gate. The Burthorpe route
+succeeded. A retry from the Edgeville landing succeeded after the player
+stepped off the stone. The test character took damage en route. The camera
+settling, landing wait and Cancel retry were tested offline after these
+observations. The mountain caves and world hopping remain unverified.

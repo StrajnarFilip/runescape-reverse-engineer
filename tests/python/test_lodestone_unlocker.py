@@ -103,6 +103,30 @@ class WorldTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "connection changed"):
                 world.check(1)
 
+    def test_auxiliary_connection_can_open_and_close_during_travel(self):
+        primary = ("world", 1)
+        auxiliary = ("other", 2)
+
+        def lookup(ip):
+            if ip == "other":
+                raise OSError("Unresolved")
+            return 19
+
+        with (
+            patch(WORLD + "connections", return_value={primary, auxiliary}) as peers,
+            patch(WORLD + "world_number", side_effect=lookup),
+        ):
+            world = detect_world(1)
+            self.assertEqual(world.number, 19)
+            self.assertFalse(world.members)
+            peers.return_value = {primary}
+            world.check(1)
+            peers.return_value = {primary, auxiliary}
+            world.check(1)
+            peers.return_value = {auxiliary}
+            with self.assertRaisesRegex(RuntimeError, "connection changed"):
+                world.check(1)
+
 
 class UnlockTests(unittest.TestCase):
     def setUp(self):
@@ -144,6 +168,73 @@ class UnlockTests(unittest.TestCase):
         self.game.progress.assert_called_once()
         self.game.activate(DRAYNOR)
         self.game._click.assert_called_once()
+
+    def test_al_kharid_live_activate_hover_from_six_tiles(self):
+        stone = BY_FLAG[Flag.AL_KHARID]
+        self.reader.position = native.Position(1, 3291, 3184, 0)
+        self.game.refresh.return_value = (3291, 3184)
+        self.reader.pointer_object_tile = native.Position(1, 3296, 3184, 0)
+        self.reader.pointer_object_id = 69829
+        self.game._hover.return_value = 2
+        self.game.pause.side_effect = lambda _: setattr(
+            self.reader, "lodestone_unlocks", stone.flag
+        )
+        self.game.activate(stone)
+        self.assertEqual(self.game._approach.call_args.args[1], 6)
+        self.game._hover.assert_called_once()
+        self.game._click.assert_called_once()
+
+    def test_taverley_avoids_falador_gate_when_burthorpe_is_available(self):
+        gate = (2943, 3439), (2942, 3439)
+        self.game._map = Mock(return_value=SimpleNamespace(walls={gate}))
+        self.game._check = Mock()
+        self.game.refresh.return_value = (3020, 3223)
+        self.reader.lodestone_unlocks = Flag.BURTHORPE | Flag.FALADOR
+        self.game.teleport = Mock()
+        self.game.walk = Mock()
+        with patch("rs3_reader.lodestone_travel.route", side_effect=[list(gate), [(2899, 3543)]]):
+            UnlockGame._approach(self.game, (2878, 3443), 6)
+        self.game.teleport.assert_called_once_with("B", (2899, 3544))
+        self.game.walk.assert_called_once_with((2878, 3443), 6)
+
+    def test_arrival_waits_for_screen_position_to_settle_without_moving_mouse(self):
+        self.game._project.side_effect = [(400, 200), (360, 170), (342, 160), (341, 160)]
+        with patch("rs3_reader.lodestone_travel.TravelGame.walk", return_value=DRAYNOR.landing):
+            self.assertEqual(self.game.walk(DRAYNOR.center, 6), DRAYNOR.landing)
+        self.assertEqual(self.game.pause.call_count, 3)
+        self.game._hover.assert_not_called()
+        self.game._click.assert_not_called()
+
+    def test_wait_for_edgeville_teleport_to_step_off_the_stone(self):
+        self.game.refresh.side_effect = [(3067, 3506), (3067, 3506), (3067, 3505)]
+        self.game._camera = Mock()
+        with patch("rs3_reader.lodestone_travel.TravelGame.teleport"):
+            self.game.teleport("E", (3067, 3505))
+        self.assertEqual(self.game.pause.call_count, 2)
+        self.game._camera.assert_called_once()
+        self.game._hover.assert_not_called()
+
+    def test_cancel_only_frame_rechecks_same_point_without_moving_cursor(self):
+        self.reader.combat = SimpleNamespace(scene_epoch=8)
+        pointer = self.reader.pointer_walk = SimpleNamespace(menu_cycle=10, valid=1, action=1006)
+        self.game._require_cursor = Mock()
+
+        def finish_menu():
+            pointer.menu_cycle += 1
+            pointer.action = 57
+
+        self.game.refresh.side_effect = finish_menu
+        point = (125, 165)
+        with patch("rs3_reader.lodestone_travel.TravelGame._hover", return_value=1006) as hover:
+            self.assertEqual(UnlockGame._hover(self.game, point, interface=True), 57)
+            hover.assert_called_once_with(point, interface=True)
+            self.game._require_cursor.assert_called_once_with(point)
+            self.game.refresh.side_effect = None
+            self.assertIsNone(UnlockGame._hover(self.game, point, interface=True))
+            self.game._require_cursor.side_effect = PointerMovedError
+            with self.assertRaises(PointerMovedError):
+                UnlockGame._hover(self.game, point, interface=True)
+        self.game._click.assert_not_called()
 
     def test_early_unlock_still_waits_for_cutscene_before_refresh(self):
         events = []
@@ -191,9 +282,10 @@ class UnlockTests(unittest.TestCase):
             with self.subTest(key=key), patch.object(self.reader, key, value):
                 with self.assertRaisesRegex(BlockedError, "hover"):
                     self.game.activate(DRAYNOR)
-        self.game._hover.return_value = 23
-        with self.assertRaisesRegex(BlockedError, "hover"):
-            self.game.activate(DRAYNOR)
+        for action in (3, 23):
+            self.game._hover.return_value = action
+            with self.assertRaisesRegex(BlockedError, "hover"):
+                self.game.activate(DRAYNOR)
         self.game._click.assert_not_called()
 
     def test_click_without_flag_does_not_count(self):

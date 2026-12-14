@@ -10,6 +10,7 @@ from ctypes import wintypes
 from dataclasses import dataclass
 
 from .gathering import (
+    HOVER_DELAY,
     MAX_DRIFT_PIXELS,
     POLL,
     REQUIRED_POSE,
@@ -25,15 +26,20 @@ from .gathering import (
 )
 from .gathering_home import ButtonUnavailableError
 from .gathering_path import RouteUnavailableError, SurfaceMap, route
-from .gathering_travel import TravelGame
+from .gathering_travel import LANDING_RADIUS, LODESTONES, TravelGame
 from .lodestones import BY_FLAG, STONES, Flag, eligible
 from .rotation_keys import bind, windows_library
 
-PRIMARY_OBJECT = 3
+# The December Al Kharid menu reported Activate as action 2 on object 69829.
+PRIMARY_OBJECT = 2
+MENU_CANCEL = 1006
 APPROACH_RADIUS = 4
+LODESTONE_RADIUS = 6
 HOVER_OFFSETS = (240, 450, 90, 660, 840)
 ACTION_TIMEOUT = 12.0
 ACTIVATION_CUTSCENE_SECONDS = 10.0
+CAMERA_SETTLE_SECONDS = 2.0
+LANDING_RELEASE_SECONDS = 7.0
 TELEPORT_COST = 32
 FOCUS_TIMEOUT = 8.0
 LOCAL_RADIUS = 150
@@ -75,6 +81,7 @@ class Target:
     width: int = 3
     length: int = 3
     post_click_seconds: float = 0.0
+    radius: int = APPROACH_RADIUS
 
     @property
     def center(self):
@@ -190,6 +197,27 @@ class UnlockGame(TravelGame):
         self.world.check(self.identity[0])
         super()._press(name, seconds, wait)
 
+    def _hover(self, point, *, interface=False):
+        """A menu rebuild can briefly leave only Cancel under a stationary cursor."""
+        action = super()._hover(point, interface=interface)
+        if action != MENU_CANCEL:
+            return action
+        scene = self.reader.combat.scene_epoch
+        cycle = self.reader.pointer_walk.menu_cycle
+        self.pause(POLL)
+        self.refresh()
+        if not interface:
+            self._free()
+        self._require_cursor(point)
+        pointer = self.reader.pointer_walk
+        if (
+            not pointer.valid
+            or pointer.menu_cycle == cycle
+            or self.reader.combat.scene_epoch != scene
+        ):
+            return None
+        return pointer.action
+
     def refresh(self):
         """Keep unknown flags distinct from a stable, empty network."""
         tile = super().refresh(need_unlocks=True)
@@ -208,6 +236,41 @@ class UnlockGame(TravelGame):
         if self.surface is None or self.reader.position.plane != self.surface.plane:
             raise BlockedError("Player changed map plane")
 
+    def teleport(self, key, landing):
+        """Wait for the player to step off the stone before looking for walking targets."""
+        super().teleport(key, landing)
+        center = BY_FLAG[LODESTONES[key]].center
+        deadline = time.monotonic() + LANDING_RELEASE_SECONDS
+        while time.monotonic() < deadline:
+            here = self.refresh()
+            if self.reader.position.plane or distance(here, landing) > LANDING_RADIUS:
+                raise BlockedError("Player left the expected landing area")
+            if here != center and self._camera() is not None:
+                return
+            self.pause(POLL)
+        raise BlockedError("Teleport landing did not settle")
+
+    def walk(self, goal, radius):
+        """Let the camera finish following the player before moving the cursor onto scenery."""
+        arrival = super().walk(goal, radius)
+        height = self.reader.spatial.player.fine_height
+        previous = self._project(arrival, height)
+        deadline = time.monotonic() + CAMERA_SETTLE_SECONDS
+        while time.monotonic() < deadline:
+            self.pause(HOVER_DELAY)
+            current = self.refresh()
+            self._free()
+            point = self._project(arrival, height)
+            if (
+                previous is not None
+                and point is not None
+                and math.dist(previous, point) <= MAX_DRIFT_PIXELS
+                and distance(current, goal) <= radius
+            ):
+                return current
+            previous = point
+        raise BlockedError("Camera or player still moving after arrival")
+
     def _approach(self, goal, radius, plane=0, *, via_flags=None):
         here = self.refresh()
         current_plane = self.reader.position.plane
@@ -220,33 +283,43 @@ class UnlockGame(TravelGame):
         choices = options(
             here, current_plane, goal, self.reader.lodestone_unlocks, self.world.members
         )
+        fallback = None
         for _, via, start in choices:
             if via and via_flags is not None and via.flag not in via_flags:
                 continue
             self._check()
             try:
-                route(self.surface, start, goal, radius)
+                path = route(self.surface, start, goal, radius)
             except RouteUnavailableError:
                 continue
-            if via:
-                self.teleport(via.key, via.landing)
-            self.walk(goal, radius)
-            return
-        raise RouteUnavailableError(f"No reachable surface path to {goal}")
+            # A* penalises gates but can still route through a closed one. Prefer a
+            # clear approach from another unlocked stone before trying such a path.
+            if any(edge in self.surface.walls for edge in zip([start, *path], path)):
+                if fallback is None:
+                    fallback = (via, start)
+                continue
+            break
+        else:
+            if fallback is None:
+                raise RouteUnavailableError(f"No reachable surface path to {goal}")
+            via, _ = fallback
+        if via:
+            self.teleport(via.key, via.landing)
+        self.walk(goal, radius)
 
     def _try_target(self, target, needed):
         reader = self.reader
         here = self.refresh()
         self._free()
-        if distance(here, target.center) > APPROACH_RADIUS + 1:
+        if distance(here, target.center) > target.radius + 1:
             raise BlockedError("Too far from the object")
         player = reader.spatial.player
         if player.valid_mask & REQUIRED_POSE != REQUIRED_POSE:
             raise BlockedError("Player height unavailable")
         floor = player.fine_height
         x, y = target.center
-        for offset in HOVER_OFFSETS:
-            for tile in ((x, y), (x, y - 1), (x - 1, y), (x + 1, y), (x, y + 1)):
+        for tile in ((x, y), (x, y - 1), (x - 1, y), (x + 1, y), (x, y + 1)):
+            for offset in HOVER_OFFSETS:
                 point = self._project(tile, floor + offset)
                 if point is None or self._hover(point) != PRIMARY_OBJECT:
                     continue
@@ -313,7 +386,7 @@ class UnlockGame(TravelGame):
             )
         # Never route back through a southern shortcut after crossing the wall.
         self.surface = self._map(0)
-        self.walk(BY_FLAG[WILDERNESS].center, APPROACH_RADIUS)
+        self.walk(BY_FLAG[WILDERNESS].center, LODESTONE_RADIUS)
 
     def activate(self, stone):
         """Approach an inactive placement and demand a live activation flag after the click."""
@@ -345,7 +418,7 @@ class UnlockGame(TravelGame):
             elif stone.flag in LOCAL_ACCESS:
                 via_flags = set()
             try:
-                self._approach(stone.center, APPROACH_RADIUS, plane, via_flags=via_flags)
+                self._approach(stone.center, LODESTONE_RADIUS, plane, via_flags=via_flags)
             except RouteUnavailableError as error:
                 if stone.flag in LOCAL_ACCESS:
                     raise RouteUnavailableError(
@@ -354,7 +427,7 @@ class UnlockGame(TravelGame):
                 if stone.flag not in WESTERN:
                     raise
                 self._mountain()
-                self._approach(stone.center, APPROACH_RADIUS)
+                self._approach(stone.center, LODESTONE_RADIUS)
 
         def active():
             if not self.reader.lodestone_known & stone.flag:
@@ -365,6 +438,7 @@ class UnlockGame(TravelGame):
             stone.anchor,
             (stone.object_id, stone.inactive_id),
             post_click_seconds=ACTIVATION_CUTSCENE_SECONDS,
+            radius=LODESTONE_RADIUS,
         )
         self._interact(target, active, "Activate")
 

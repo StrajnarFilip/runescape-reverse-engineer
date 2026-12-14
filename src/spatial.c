@@ -45,8 +45,8 @@
 #define MENU_ENTRY_DATA_OFFSET     0x48u
 #define MENU_ACTION_ID_OFFSET      0x40u
 #define MENU_WALK_ACTION           23
-#define MENU_OBJECT_PRIMARY        3
-#define DECEMBER_OBJECT_ACTION_RVA 0x16c7e20u
+#define MENU_OBJECT_PRIMARY        2
+#define DECEMBER_OBJECT_ACTION_RVA 0x16c7dc0u
 #define MENU_MAX_ENTRIES           512u
 
 _Static_assert(sizeof(rs3_actor_spatial) == 88, "ABI spatial actor");

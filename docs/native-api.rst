@@ -150,7 +150,8 @@ to quests, ships, construction resources or a particular world.
 ``rs3_snapshot_pointer_object`` copies an ``rs3_position`` and returns the primary
 scenery action's object ID or -1. Python exposes ``Reader.pointer_object_tile``
 and ``Reader.pointer_object_id``. On the December profile, the closed-menu
-handler at RVA ``0x55161`` identifies the primary object action. The entry
+handler at RVA ``0x55151`` checks action 2 (descriptor RVA ``0x16c7dc0``).
+The live Al Kharid menu identified this action as Activate. The entry
 supplies the ID at ``+0x48`` and X/Y at ``+0x4c/+0x50``. Its plane comes from
 the current player. The existing pointer Walk tile stays invalid over scenery.
 See the `lodestone validation notes <lodestone-unlocker.rst#validation>`_.

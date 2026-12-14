@@ -80,7 +80,7 @@ def world_number(ip):
 
 @dataclass(frozen=True)
 class World:
-    """Pin members travel to the same observed connections for the entire run."""
+    """Track the confirmed game socket independently of other client connections."""
 
     number: int | None = None
     peers: frozenset = frozenset()
@@ -97,17 +97,31 @@ class World:
 
     def check(self, pid):
         """Stop on a world hop before issuing any further input."""
-        if self.peers and connections(pid) != self.peers:
+        if self.peers and not self.peers.issubset(connections(pid)):
             raise RuntimeError("Game connection changed. Refresh the world before restarting.")
 
 
 def detect_world(pid):
     """Fail closed on DNS or connection errors without assuming account membership."""
     try:
-        peers = connections(pid)
-        numbers = {world_number(ip) for ip, _ in peers}
-        if len(numbers) == 1 and connections(pid) == peers:
-            return World(numbers.pop(), peers)
+        worlds = {}
+        unresolved = False
+        for peer in connections(pid):
+            try:
+                number = world_number(peer[0])
+            except OSError:
+                unresolved = True
+                continue
+            if number is not None:
+                worlds[peer] = number
+        numbers = set(worlds.values())
+        if len(numbers) == 1:
+            number = numbers.pop()
+            if unresolved and number in MEMBERS:
+                return World()
+            world = World(number, frozenset(worlds))
+            if world.peers.issubset(connections(pid)):
+                return world
     except OSError:
         pass
     return World()
