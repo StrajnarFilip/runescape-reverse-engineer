@@ -41,6 +41,7 @@ RIVER_LEVEL = 25
 WATER_OFFSETS = (0, 64, 128)
 POLL_SECONDS = 0.12
 TARGET_SETTLE_SECONDS = 2.4
+BAIT_RETRY_SECONDS = 5.0
 MAX_HOVER_ATTEMPTS = 3
 MAX_HOLD_SECONDS = 3.0
 DROP_SETTLE_SECONDS = 1.0
@@ -86,17 +87,14 @@ class FishingSite:
     bank: Tile
     key: str
     landing: Tile
-    method: str
 
     def matches(self, spot):
         """Limit automatic fishing to the selected stretch of water."""
-        if self.method not in ("auto", spot.method):
-            return False
         return distance(spot.tile, self.water) <= SPOT_RADIUS
 
 
-SWAMP = FishingSite("Lumbridge Swamp", (3240, 3146), (3239, 3146), "L", (3233, 3221), "net")
-VILLAGE = FishingSite("Barbarian Village", (3108, 3433), (3107, 3435), "E", (3067, 3505), "auto")
+SWAMP = FishingSite("Lumbridge Swamp", (3240, 3146), (3239, 3146), "L", (3233, 3221))
+VILLAGE = FishingSite("Barbarian Village", (3108, 3433), (3107, 3435), "E", (3067, 3505))
 
 
 def fishing_site(level):
@@ -209,7 +207,10 @@ def travel_plan(reader, site, spots, counts):
     if not plane and (site == SWAMP or current[0] <= site.water[0]):
         if distance(current, site.bank) <= BANK_RADIUS or (
             distance(current, site.bank) <= SPOT_RADIUS
-            and any(site.matches(s) and supplied(s.method, counts) for s in spots)
+            and any(
+                site.matches(s) and s.catches(reader.fishing_level) and supplied(s.method, counts)
+                for s in spots
+            )
         ):
             return "stay"
     if teleport_is_closer(current, site.bank, site.landing, plane):
@@ -221,24 +222,30 @@ def travel_plan(reader, site, spots, counts):
 
 
 def fishing_plan(spots, counts, requested, level, site=None):
-    """Keep tile order, skipping locked spots and methods without supplies."""
+    """Prefer usable coastal Bait over Net while preserving distance within each choice."""
     if not level:
         raise RuntimeError("Fishing base level unavailable")
-    if site:
-        requested = site.method
-        matching = [spot for spot in spots if site.matches(spot)]
-    else:
-        matching = [spot for spot in spots if requested in ("auto", spot.method)]
+    matching = [
+        spot
+        for spot in spots
+        if (site is None or site.matches(spot)) and requested in ("auto", spot.method)
+    ]
     if not matching:
         label = "supported" if requested == "auto" else requested
         raise NoSpotsError(f"No {label} fishing spots within {SPOT_RADIUS} tiles")
     unlocked = [spot for spot in matching if spot.catches(level)]
+    eligible = [spot for spot in unlocked if supplied(spot.method, counts)]
+    if not eligible and site == SWAMP and requested == "auto":
+        # A moving Net spot may leave only locked or unsupplied Bait in range.
+        raise NoSpotsError("No usable coastal spot. Waiting for Net or eligible Bait")
     if not unlocked:
         required = min(spot.minimum for spot in matching)
         raise RuntimeError(f"Fishing level {level} is too low. Nearby spots require {required}+")
-    eligible = [spot for spot in unlocked if supplied(spot.method, counts)]
     if not eligible:
         raise RuntimeError("Missing supplies. Lure needs feathers and Bait needs fishing bait")
+    if requested == "auto":
+        # Stable sort retains the nearest-first order of river Bait and Lure.
+        eligible.sort(key=lambda spot: spot.method == "net")
     return eligible, eligible[0].fish
 
 
@@ -348,7 +355,9 @@ class FishingGame(TravelGame):
             fish, _, before = self.unconfirmed_drop
             if counts[fish.item] < before:
                 self.unconfirmed_drop = None
-        if self._changing_site() and not any(self.site.matches(s) for s in nearby_spots):
+        if self._changing_site() and not any(
+            self.site.matches(s) and supplied(s.method, counts) for s in nearby_spots
+        ):
             # A disappearing shrimp spot must not prevent travel or authorize a drop.
             self.drops = ()
             return [], used, counts
@@ -531,6 +540,7 @@ class FishingGame(TravelGame):
         """Discard stale click state on each recovery and reattach to a productive catch."""
         pending = active = None
         settle_until = 0.0
+        bait_retry_at = 0.0
         misses = 0
         while True:
             if self.surface is not None and self.site is None:
@@ -586,6 +596,20 @@ class FishingGame(TravelGame):
             if current and active is None and not pending:
                 # Attach to an ongoing catch when starting or resuming.
                 active = current
+            if (
+                not pending
+                and current
+                and current.method == "net"
+                and spots[0].method == "bait"
+                and time.monotonic() >= bait_retry_at
+            ):
+                # Level 5, restocking or a moving Bait spot can unlock a better
+                # choice mid-catch. A missed hover must not reclick the active Net.
+                pending = self.cast([spot for spot in spots if spot.method == "bait"])
+                bait_retry_at = time.monotonic() + BAIT_RETRY_SECONDS
+                if pending:
+                    settle_until = time.monotonic() + TARGET_SETTLE_SECONDS
+                continue
             if not pending and (not current or current.identity != active.identity):
                 pending = self.cast(spots)
                 if pending is None:
@@ -600,6 +624,8 @@ class FishingGame(TravelGame):
                 self.recast = False
                 misses = 0
                 settle_until = time.monotonic() + TARGET_SETTLE_SECONDS
+                if pending.method == "net" and spots[0].method == "bait":
+                    bait_retry_at = time.monotonic() + BAIT_RETRY_SECONDS
                 # The hover took a new sample. Begin dropping immediately after the
                 # click, while the game can already be routing to the fishing spot.
                 _, counts = backpack_counts(self.reader)
@@ -677,7 +703,7 @@ def main(argv=None, *, run=False, description=__doc__):
                     drops = () if args.keep else fish
                     first = eligible[0]
                     names = [f.name for f in drops]
-                    print(f"Nearest: {first.method} at {first.tile}. Drops: {names}")
+                    print(f"Selected: {first.method} at {first.tile}. Drops: {names}")
             if args.run:
                 deadline = time.monotonic() + args.duration if args.duration else float("inf")
                 with closing(SurfaceMap()) if site else nullcontext() as surface:

@@ -32,9 +32,11 @@ An action already accepted by the client can continue.
 Training route
 --------------
 
-* **Levels 1–24** use Net at Lumbridge Swamp near (3240, 3146). The trainer
+* **Levels 1–4** use Net at Lumbridge Swamp near (3240, 3146). The trainer
   uses the Lumbridge lodestone and approaches the bank at (3239, 3146).
-  Shrimps and anchovies need neither bait nor feathers.
+* **Levels 5–24** stay at the swamp and prefer the nearest Bait spot for
+  sardines and, from level 10, herring. Net remains available when fishing
+  bait runs out or no Bait spot can be targeted.
 * **Level 25 onward** uses the nearest supplied Lure or Bait spot at
   Barbarian Village near (3108, 3433). The trainer uses Edgeville and
   approaches (3107, 3435). Bring feathers or fishing bait before the switch.
@@ -76,9 +78,11 @@ The 50-tile area radius covers the configured anchors at Barbarian Village,
 the Lumbridge river, Lumbridge Swamp and Draynor Village. These rough areas
 classify the simple spots only. The client must show a supported spot within
 **12 eight-way steps** of the player. Equal step counts use straight-line
-tile distance. The trainer tries the nearest eligible spot first and leaves
-an active catch alone until the route changes. The client handles movement
-after a cast. The trainer does not bank or restock supplies.
+tile distance. Coastal auto mode, including ``--local``, tries Bait before
+Net and switches an active Net catch when Bait becomes usable. If the hover
+fails, the trainer leaves the Net catch running and waits five seconds
+before trying Bait again. River auto mode keeps both methods in distance
+order. The trainer does not bank or restock supplies.
 
 How a click works
 -----------------

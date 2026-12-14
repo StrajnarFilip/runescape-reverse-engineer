@@ -23,6 +23,7 @@ from rs3_reader.fishing import (
     TROUT,
     VILLAGE,
     FishingGame,
+    NoSpotsError,
     area_at,
     drop_binding,
     fishing_plan,
@@ -156,7 +157,7 @@ class FishingTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "level unavailable"):
                 fishing_site(level)
 
-    def test_no_initial_spots_teleports_and_nets_even_when_bait_is_closer(self):
+    def test_no_initial_spots_teleports_and_uses_bait_when_unlocked(self):
         self.enable_travel()
         self.reader.fishing_level = 24
         self.reader.info.npc_count = 0
@@ -164,7 +165,67 @@ class FishingTests(unittest.TestCase):
             self.game.train()
         self.game.teleport.assert_called_once_with("L", (3233, 3221))
         self.game.walk.assert_called_once_with(SWAMP.bank, BANK_RADIUS)
-        self.game._click.assert_called_once_with((250, 400), 12)
+        self.game._click.assert_called_once_with((250, 400), 11)
+
+    def test_coastal_auto_prefers_nearest_supplied_bait_with_net_fallback(self):
+        reader = fixture(SWAMP.bank)
+        reader.info.npc_count = reader.spatial.npc_count = 4
+        reader.npcs[3].config_id = 2
+        reader.npc_spatial[1].tile.x = SWAMP.bank[0] + 8
+        reader.npc_spatial[3].tile.x = SWAMP.bank[0] + 4
+        spots = nearby(reader, self.archive)
+        net, closer, farther = spots
+        self.assertEqual([s.method for s in spots], ["net", "bait", "bait"])
+        for site in (SWAMP, None):
+            for level in (5, 10, 15, 24):
+                plan, _ = fishing_plan(spots, self.counts, "auto", level, site)
+                self.assertEqual(plan, [closer, farther, net])
+            self.assertEqual(fishing_plan(spots, self.counts, "auto", 4, site)[0], [net])
+            self.assertEqual(fishing_plan(spots, Counter(), "auto", 10, site)[0], [net])
+            self.assertEqual(fishing_plan([net], self.counts, "auto", 10, site)[0], [net])
+        self.assertEqual(fishing_plan(spots, self.counts, "net", 10)[0], [net])
+        with self.assertRaises(NoSpotsError):
+            fishing_plan([closer], self.counts, "auto", 4, SWAMP)
+        with self.assertRaises(NoSpotsError):
+            fishing_plan([closer], Counter(), "auto", 10, SWAMP)
+
+    def test_reaching_level_five_switches_from_active_net_once(self):
+        self.enable_travel()
+        game = self.game
+        reader = game.reader = fixture(SWAMP.bank)
+        reader.info.npc_count = reader.spatial.npc_count = 3
+        reader.fishing_level = 4
+        player = reader.spatial.player
+        player.target_kind, player.target_runtime_id = native.SpatialTargetKind.NPC, 102
+
+        def advance(seconds):
+            if reader.fishing_level == 4:
+                game._click.assert_not_called()
+                reader.fishing_level = 5
+            else:
+                raise StopRequestedError()
+
+        game.pause.side_effect = advance
+        game._click.side_effect = lambda point, instance: setattr(player, "target_runtime_id", 101)
+        with self.assertRaises(StopRequestedError):
+            game.train()
+        game._click.assert_called_once_with((250, 400), 11)
+        game.teleport.assert_not_called()
+        game.walk.assert_not_called()
+
+    def test_obstructed_bait_does_not_reclick_a_productive_net(self):
+        game = self.game
+        reader = game.reader = fixture(SWAMP.bank)
+        reader.info.npc_count = reader.spatial.npc_count = 3
+        reader.fishing_level = 10
+        reader.spatial.player.target_kind = native.SpatialTargetKind.NPC
+        reader.spatial.player.target_runtime_id = 102
+        game.cast = Mock(return_value=None)
+        with self.assertRaises(StopRequestedError):
+            game.train()
+        game.cast.assert_called_once()
+        self.assertEqual([spot.method for spot in game.cast.call_args.args[0]], ["bait"])
+        game._click.assert_not_called()
 
     def test_25_switches_during_active_catch_after_final_shore_drop(self):
         self.enable_travel()
@@ -172,6 +233,8 @@ class FishingTests(unittest.TestCase):
         reader = game.reader = fixture(SWAMP.bank)
         reader.info.npc_count = reader.spatial.npc_count = 3
         reader.fishing_level = 24
+        # No Bait spot in range before the level-up. Walking refreshes all NPC tiles.
+        reader.npc_spatial[1].tile.x += SPOT_RADIUS
         reader.spatial.player.target_kind = native.SpatialTargetKind.NPC
         reader.spatial.player.target_runtime_id = 102
         events = []
@@ -204,6 +267,7 @@ class FishingTests(unittest.TestCase):
         game.reader.info.npc_count = game.reader.spatial.npc_count = 3
         game.site = SWAMP
         game.reader.fishing_level = 24
+        game.reader.items[0].item_id = -1
         spots, _, _ = game.observe()
 
         def level_up(point):
@@ -367,6 +431,7 @@ class FishingTests(unittest.TestCase):
         self.game._click.assert_called_once_with((250, 400), 12)
 
     def test_net_drops_by_live_keys_while_target_stays_active(self):
+        self.game.requested = "net"
         reader = self.game.reader = fixture((3239, 3146))
         reader.info.npc_count = reader.spatial.npc_count = 3
         reader.spatial.player.target_runtime_id = 102
