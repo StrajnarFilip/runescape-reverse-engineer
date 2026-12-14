@@ -19,6 +19,8 @@ An action already accepted by the client can continue.
 
 * ``--method auto`` is the default. Use ``--method lure``, ``--method bait``
   or ``--method net`` to restrict the selection.
+* ``--no-camera`` keeps the current angle. By default the trainer can use
+  the Up and Right arrows when all eligible spots fail the hover checks.
 * ``--pid ID`` selects a client. ``--duration SECONDS`` includes pauses.
   The trainer also stops after 60 foreground seconds without a fish gain.
 * With ``PYTHONPATH=python``, ``python -m rs3_reader.fishing`` only inspects.
@@ -71,6 +73,14 @@ compares the player's subsequent target with the clicked runtime ID and
 watches the backpack for gains. It resolves a fresh spot when fishing ends.
 All decisions use local data. No AI model, screen template or saved click
 coordinates are needed.
+
+After a missed cast, the shared ``gathering.py`` controls can try up to
+two camera adjustments. They first check for a stationary view, an idle
+player and a remaining eligible spot. A low view gets a short upward tilt.
+A steep view or a second attempt gets a short turn to the right. Fishing
+then checks the backpack, level and nearest spots again and calculates new
+screen positions. It leaves an active catch alone. The new angle stays in
+place. See the `shared camera settings <divination.rst#camera-movement-in-a-crowded-colony>`_.
 
 Plain drop keys
 ---------------

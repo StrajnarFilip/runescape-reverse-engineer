@@ -7,12 +7,6 @@ from unittest.mock import Mock, patch
 
 from rs3_reader import native
 from rs3_reader.action_bar_keys import BAR_ITEM_KNOWN, BAR_KEY_KNOWN
-from rs3_reader.divination_live import (
-    NPC_PRIMARY,
-    REQUIRED_POSE,
-    WALK,
-    StopRequestedError,
-)
 from rs3_reader.fishing import (
     ANCHOVIES,
     AREA_RADIUS,
@@ -31,6 +25,12 @@ from rs3_reader.fishing import (
     fishing_plan,
     nearby,
     primary_method,
+)
+from rs3_reader.gathering import (
+    NPC_PRIMARY,
+    REQUIRED_POSE,
+    WALK,
+    StopRequestedError,
 )
 from rs3_reader.rotation_keys import KEYS, KeyboardBackend
 
@@ -370,6 +370,7 @@ class FishingTests(unittest.TestCase):
         self.game._press.assert_not_called()
 
     def test_active_target_avoids_reclick_then_reselects_when_gone(self):
+        self.game.adjust_camera = Mock()
         player = self.reader.spatial.player
         player.target_runtime_id, player.target_kind = 101, native.SpatialTargetKind.NPC
         with self.assertRaises(StopRequestedError):
@@ -379,6 +380,44 @@ class FishingTests(unittest.TestCase):
         with self.assertRaises(StopRequestedError):
             self.game.train()
         self.game._click.assert_called_once_with((250, 400), 10)
+        self.game.adjust_camera.assert_not_called()
+
+    def test_failed_cast_reselects_nearest_after_turn(self):
+        game = self.game
+
+        def turn(needed):
+            self.assertTrue(needed())
+            # The old closest spot vanished. Reselect from the next observation.
+            self.reader.info.npc_count = 1
+            return needed()
+
+        game.adjust_camera = Mock(side_effect=turn)
+        game._project.side_effect = lambda *args: (125, 160) if game.adjust_camera.called else None
+        with self.assertRaises(StopRequestedError):
+            game.train()
+        game.adjust_camera.assert_called_once()
+        game._hover.assert_called_once_with((125, 160))
+        game._click.assert_called_once_with((125, 160), 10)
+
+    def test_camera_refuses_when_target_becomes_active_or_old_spots_move(self):
+        game = self.game
+        spots, _, _ = game.observe()
+        player = self.reader.spatial.player
+        player.target_kind, player.target_runtime_id = native.SpatialTargetKind.NPC, 101
+        self.assertFalse(game._cast_needed(spots))
+        player.target_kind = native.SpatialTargetKind.NONE
+        for pose in self.reader.npc_spatial:
+            pose.tile.x += 1
+        self.assertFalse(game._cast_needed(spots))
+
+    def test_no_blind_click_or_endless_turns_after_failed_hovers(self):
+        game = self.game
+        game.adjust_camera = Mock(return_value=True)
+        game._hover.return_value = WALK
+        with self.assertRaisesRegex(RuntimeError, "No fishing hover"):
+            game.train()
+        self.assertEqual(game.adjust_camera.call_count, 2)
+        game._click.assert_not_called()
 
     def test_key_release_on_remap_or_lost_spots(self):
         game = self.game
@@ -387,7 +426,7 @@ class FishingTests(unittest.TestCase):
         game.keyboard.event = Mock()
         self.reader.items[2].item_id = TROUT.item
         with patch(
-            "rs3_reader.divination_live.window_keyboard_layout",
+            "rs3_reader.gathering.window_keyboard_layout",
             return_value=(0, lambda key: KEYS["4"].scan_code),
         ):
             for change in ("remap", "lost"):

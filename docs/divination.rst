@@ -23,6 +23,24 @@ the current state again before acting. An action the game has already accepted
 can continue. An explicit ``--duration SECONDS`` limits total wall time including
 pauses. Select a specific client with ``--pid ID``.
 
+Camera movement in a crowded colony
+-----------------------------------
+
+The trainer keeps the current view when it can target a wisp, spring or
+rift. If every hover fails, it can tilt up or turn right and probe again.
+It can also change the view if the clicked source is still present after
+12 seconds without an energy or memory gain. An enriched-only retry still
+requires an enriched target. Travel and banking do not move the camera.
+
+The shared ``gathering.py`` controls read the pitch from the live projection
+matrix. Below 60 degrees the first attempt briefly holds Up. A steeper
+view or a second attempt uses Right. Keep the usual arrow controls enabled.
+The trainer checks for a stable new view, then projects and hovers again.
+Two adjustments are allowed. The allowance resets on progress or recovery
+at least 15 seconds after the last adjustment. Camera movement never resets
+the progress timer. The new angle stays in place. Use ``--no-camera`` to keep
+manual control.
+
 Recovering from interruptions
 -----------------------------
 

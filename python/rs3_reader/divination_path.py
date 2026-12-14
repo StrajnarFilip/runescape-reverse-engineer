@@ -11,6 +11,7 @@ import heapq
 from functools import lru_cache
 
 from .cache_definitions import Archive, ByteReader, DecodeError
+from .gathering import distance
 
 SQUARE = 64
 SQUARES_PER_ROW = 128
@@ -24,16 +25,10 @@ FINE_HEIGHT_SCALE = 32
 MAX_SEARCH_TILES = 65_536
 DIRECTIONS = ((-1, 0), (0, 1), (1, 0), (0, -1))
 DIAGONALS = ((-1, 1), (1, 1), (1, -1), (-1, -1))
-Tile = tuple[int, int]
 
 
 class RouteUnavailableError(RuntimeError):
     """The search found no usable route from the current tile."""
-
-
-def distance(start: Tile, end: Tile):
-    """Minimum number of eight-direction steps on an open map."""
-    return max(abs(start[0] - end[0]), abs(start[1] - end[1]))
 
 
 def _smart(reader):

@@ -24,6 +24,11 @@ Repository layout
 See `Arduino Leonardo serial keyboard and mouse <arduino-keyboard.rst>`_ for
 build instructions, the serial protocol and the foreground game capture tool.
 
+`Fishing <fishing.rst>`_ and `Divination <divination.rst>`_ share
+``rs3_reader.gathering.ForegroundGame`` for foreground input, camera movement,
+projection and NPC hover checks. ``fishing.py`` and ``divination_live.py``
+choose eligible targets and confirm the skill-specific conditions for a click.
+
 The `PVME melee Telos runner <pvme-telos-runner.rst>`_ documents
 ``rs3_reader.pvme_telos`` and ``rs3_reader.rotation_keys``: an editable guide
 recipe with SendInput/Leonardo transports, manual checkpoints and a track-L

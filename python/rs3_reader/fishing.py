@@ -8,23 +8,23 @@ import sqlite3
 import time
 from contextlib import closing
 from dataclasses import dataclass
+from functools import partial
 
 from . import native
 from .action_bar_keys import plain_item_binding
 from .cache_definitions import Archive, ByteReader, DecodeError
-from .divination_live import (
-    MAX_DRIFT_PIXELS,
-    NPC_PRIMARY,
+from .gathering import (
     FocusLostError,
     ForegroundGame,
     PointerMovedError,
     SessionLimitError,
     StopRequestedError,
+    Tile,
     as_tile,
     backpack_counts,
+    distance,
     local_npcs,
 )
-from .divination_path import Tile, distance
 
 NPC_ARCHIVE = 18
 NPC_GROUP_SHIFT = 7
@@ -272,12 +272,14 @@ class FishingGame(ForegroundGame):
         """Probe near water level and revalidate the projected NPC after the hover."""
         for spot in spots:
             for offset in WATER_OFFSETS:
+                if self.reader.fishing_full_message is not False:
+                    return None
                 if spot not in nearby(self.reader, self.archive):
                     break
                 if (self.reader.fishing_level or 0) < spot.minimum:
                     break
-                point = self._project(None, offset, spot.index)
-                if point is None or self._hover(point) != NPC_PRIMARY:
+                point = self._hover_npc(spot.index, offset)
+                if point is None:
                     continue
                 if self.reader.fishing_full_message is not False:
                     return None
@@ -291,12 +293,26 @@ class FishingGame(ForegroundGame):
                     return None
                 if supply and not counts[supply]:
                     return None
-                new = self._project(None, offset, spot.index)
-                if new and math.dist(point, new) <= MAX_DRIFT_PIXELS:
-                    self._click(point, spot.instance)
+                if self._click_npc(point, spot.index, offset, spot.instance):
                     print(f"{spot.method.title()} at {spot.tile} (NPC {spot.runtime})", flush=True)
                     return spot
         return None
+
+    def _cast_needed(self, missed):
+        """Only change the view if an eligible missed spot remains and fishing is idle."""
+        player = self.reader.spatial.player
+        if (
+            not player.valid_mask & native.SpatialFlags.TARGET
+            or player.target_kind == native.SpatialTargetKind.NPC
+        ):
+            return False
+        used, counts = backpack_counts(self.reader)
+        if used == native.BACKPACK_SLOT_COUNT:
+            return False
+        spots, _ = fishing_plan(
+            nearby(self.reader, self.archive), counts, self.requested, self.reader.fishing_level
+        )
+        return any(s.identity == old.identity for s in spots for old in missed)
 
     def train(self):
         """Watch the actual target and fish gains. Recast only if the target clears or moves."""
@@ -349,7 +365,8 @@ class FishingGame(ForegroundGame):
                         misses += 1
                         if misses >= MAX_HOVER_ATTEMPTS:
                             raise RuntimeError("No fishing hover. Zoom out and clear overlays")
-                        self.pause(POLL_SECONDS)
+                        if not self.adjust_camera(partial(self._cast_needed, spots)):
+                            self.pause(POLL_SECONDS)
                         continue
                     misses = 0
                     settle_until = time.monotonic() + TARGET_SETTLE_SECONDS
@@ -377,6 +394,7 @@ def main(argv=None, *, run=False, description=__doc__):
     parser.set_defaults(run=run)
     parser.add_argument("--method", choices=("auto", *SUPPLIES), default="auto")
     parser.add_argument("--keep", action="store_true", help="disable dropping and stop when full")
+    parser.add_argument("--no-camera", action="store_true", help="leave the camera angle alone")
     parser.add_argument("--pid", type=int)
     parser.add_argument("--duration", type=int, default=0, help="wall time limit in seconds")
     args = parser.parse_args(argv)
@@ -409,6 +427,7 @@ def main(argv=None, *, run=False, description=__doc__):
             if args.run:
                 deadline = time.monotonic() + args.duration if args.duration else float("inf")
                 with FishingGame(reader, deadline, db, args.method, args.keep) as game:
+                    game.auto_camera = not args.no_camera
                     game.train()
     except SessionLimitError as error:
         print(error, flush=True)

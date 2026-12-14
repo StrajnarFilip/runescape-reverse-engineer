@@ -1,47 +1,28 @@
-"""Shared foreground gathering controls and Divination interactions."""
+"""Divination travel, banking, harvesting and conversion."""
 
 from __future__ import annotations
 
-import ctypes
-import math
 import time
-from collections import Counter
-from ctypes import wintypes
 from typing import NamedTuple
 
 from . import native
 from .divination_home import find_button, preset_four
-from .divination_path import distance, route
-from .rotation_keys import (
-    KEYS,
-    USER_MODIFIERS,
-    SendInputBackend,
-    bind,
-    resolve_layout_chord,
-    window_keyboard_layout,
-    windows_library,
+from .divination_path import route
+from .gathering import (
+    POLL,
+    WALK,
+    BlockedError,
+    ForegroundGame,
+    as_tile,
+    backpack_counts,
+    bank_open,
+    distance,
+    local_npcs,
 )
 
-POLL = 0.08
-STOP_POLL = 0.025
-RECOVERY_SECONDS = 60.0
-FOCUS_SETTLE_SECONDS = 0.65
-MAX_AGE_NS = 300_000_000
-STOP_KEY = KEYS["F12"].virtual_key
-BANK_ROOT = 517
-BANK_KIND = 4
-REQUIRED_POSE = (
-    native.SpatialFlags.TILE | native.SpatialFlags.FINE_POSITION | native.SpatialFlags.SAME_WORLD
-)
-DEFAULT_CLICK = 1
-# Observed top menu actions on the December client. These are action classes,
-# not target identities. Also check fresh geometry, region and subsequent progress.
-WALK, NPC_PRIMARY, CHEST, RIFT, BUTTON = 23, 9, 3, 2, 57
-HARVEST = NPC_PRIMARY
-MAX_DRIFT_PIXELS = 10
+CHEST, RIFT, BUTTON = 3, 2, 57
 MAX_LOOKAHEAD = 24
 MAX_REPLANS = 5
-HOVER_DELAY = 0.18
 ARRIVAL_TOLERANCE = 1
 LANDING_RADIUS = 3
 BANK_HEIGHT = 741
@@ -63,66 +44,6 @@ LODESTONES = {
     "K": native.Lodestone.KARAMJA,
     "O": native.Lodestone.OO_GLOG,
 }
-MOUSE_BUTTONS = (1, 2, 4)
-DPI_PER_MONITOR_V2 = -4
-
-
-class StopRequestedError(RuntimeError):
-    """The user stopped the trainer with F12."""
-
-
-class SessionLimitError(RuntimeError):
-    """The configured wall time has elapsed."""
-
-
-class FocusLostError(RuntimeError):
-    """Unwind the current interaction before waiting for the game window."""
-
-
-class NoProgressError(RuntimeError):
-    """The active step has exhausted its foreground time without progress."""
-
-
-class BlockedError(RuntimeError):
-    """A valid observation cannot advance the current step."""
-
-
-class PointerMovedError(BlockedError):
-    """The user moved the pointer before a scene or interface click."""
-
-
-def as_tile(position):
-    """Return a two-dimensional tile after plane and validity checks by the caller."""
-    return position.x, position.y
-
-
-def backpack_counts(reader):
-    """Validate all physical slots and copy quantities before the next sample."""
-    info = reader.inventory_info
-    if not info.flags & native.InventoryFlags.BACKPACK_READ or (
-        info.backpack_count != native.BACKPACK_SLOT_COUNT
-    ):
-        raise RuntimeError("Backpack unavailable")
-    used = 0
-    counts = Counter()
-    for index, item in enumerate(reader.items[: info.backpack_count]):
-        if item.container_id != native.Container.BACKPACK or item.slot != index:
-            raise RuntimeError("Invalid backpack slot order")
-        if item.item_id < 0:
-            continue
-        if not item.quantity:
-            raise RuntimeError("Occupied slot with unknown quantity")
-        used += 1
-        counts[item.item_id] += item.quantity
-    return used, counts
-
-
-def bank_open(reader):
-    """Resolve the bank attachment with a separate unknown state."""
-    for entry in reader.interfaces[: reader.interface_info.interface_count]:
-        if entry.kind == BANK_KIND and entry.interface_id == BANK_ROOT and entry.reason == 0:
-            return bool(entry.open) if entry.open in (0, 1) else None
-    return None
 
 
 def require_lodestone(reader, key):
@@ -147,33 +68,6 @@ class HarvestTarget(NamedTuple):
         return not self.priority[0]
 
 
-def local_npcs(reader, names):
-    """Yield matching NPCs with aligned poses on the player's plane in this sample."""
-    spatial = reader.spatial
-    if (
-        spatial.sample_sequence != reader.info.sequence
-        or spatial.player.valid_mask & REQUIRED_POSE != REQUIRED_POSE
-    ):
-        return
-    count = min(reader.info.npc_count, spatial.npc_count)
-    for index in range(count):
-        npc, pose = reader.npcs[index], reader.npc_spatial[index]
-        name = native.decode_text(npc.name).casefold()
-        if (
-            name not in names
-            or not npc.instance_id
-            or pose.instance_id != npc.instance_id
-            or pose.runtime_id != npc.runtime_id
-            or pose.valid_mask & REQUIRED_POSE != REQUIRED_POSE
-            or not pose.tile.valid
-            or pose.tile.plane != reader.position.plane
-        ):
-            continue
-        dx = pose.fine_x - spatial.player.fine_x
-        dy = pose.fine_z - spatial.player.fine_z
-        yield index, name, dx * dx + dy * dy
-
-
 def candidates(reader, site):
     """Rank valid local targets, with every enriched source ahead of ordinary ones."""
     found = []
@@ -183,210 +77,6 @@ def candidates(reader, site):
         priority = (not name.startswith("enriched "), name.endswith("spring"))
         found.append(HarvestTarget(priority, squared, reader.npcs[index].instance_id, index))
     return sorted(found)
-
-
-class ForegroundGame:
-    """Pause on focus loss and stop on F12, stale state or session changes."""
-
-    def __init__(self, reader, deadline):
-        self.reader = reader
-        self.deadline = deadline
-        self.recover_at = float("inf")
-        self.identity = reader.info.pid, reader.info.process_creation_time
-        self.window = None
-        self.keyboard = SendInputBackend()
-        user = windows_library("user32")
-        self.foreground = bind(user, "GetForegroundWindow", wintypes.HWND, [])
-        self.owner = bind(
-            user,
-            "GetWindowThreadProcessId",
-            wintypes.DWORD,
-            [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)],
-        )
-        self.pressed = bind(user, "GetAsyncKeyState", ctypes.c_short, [ctypes.c_int])
-        self.move = bind(user, "SetCursorPos", wintypes.BOOL, [ctypes.c_int, ctypes.c_int])
-        self.cursor = bind(user, "GetCursorPos", wintypes.BOOL, [ctypes.POINTER(wintypes.POINT)])
-        self.dpi = bind(user, "SetThreadDpiAwarenessContext", ctypes.c_void_p, [ctypes.c_void_p])
-        self.click = bind(
-            reader.library,
-            "rs3_interact",
-            ctypes.c_int32,
-            [ctypes.c_void_p, ctypes.c_uint64, ctypes.c_uint32, ctypes.c_int32, ctypes.c_int32],
-        )
-
-    def __enter__(self):
-        print("Focus RuneScape to run. F12 stops even while paused.", flush=True)
-        self.wait_for_focus()
-        self.old_dpi = self.dpi(DPI_PER_MONITOR_V2)
-        if not self.old_dpi:
-            raise ctypes.WinError()
-        return self
-
-    def __exit__(self, *exc):
-        try:
-            self.keyboard.close()
-        finally:
-            self.dpi(self.old_dpi)
-
-    def progress(self, *, local_retry=False):
-        """Start a new minute after a confirmed change or a recovery attempt."""
-        self.recover_at = time.monotonic() + RECOVERY_SECONDS
-        self.local_retry = local_retry
-
-    def _check_stop(self):
-        if self.pressed(STOP_KEY) < 0:
-            raise StopRequestedError("F12 stop requested")
-        if time.monotonic() >= self.deadline:
-            raise SessionLimitError("Session time limit reached")
-
-    def _focused(self):
-        window = self.foreground()
-        owner = wintypes.DWORD()
-        self.owner(window, ctypes.byref(owner))
-        if not self.window and window and owner.value == self.identity[0]:
-            self.window = window
-        return bool(self.window and window == self.window and owner.value == self.identity[0])
-
-    def wait_for_focus(self):
-        """Freeze the progress timer until the pinned window is stably focused."""
-        started = time.monotonic()
-        focused_since = None
-        while True:
-            self._check_stop()
-            now = time.monotonic()
-            if not self._focused():
-                focused_since = None
-            elif focused_since is None:
-                focused_since = now
-            elif now - focused_since >= FOCUS_SETTLE_SECONDS:
-                self.recover_at += now - started
-                return
-            time.sleep(STOP_POLL)
-
-    def _check(self):
-        self._check_stop()
-        if not self._focused():
-            raise FocusLostError("RuneScape lost foreground focus")
-        if time.monotonic() >= self.recover_at:
-            raise NoProgressError(f"No progress for {RECOVERY_SECONDS:g} seconds")
-
-    def pause(self, seconds):
-        """Wait cooperatively, including during key presses."""
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            self._check()
-            time.sleep(min(STOP_POLL, max(0, end - time.monotonic())))
-
-    def refresh(self, *, need_unlocks=False):
-        """Pin sample ownership and reject incomplete data before every decision."""
-        self._check()
-        reader = self.reader
-        reader.sample()
-        # A UI or variable table update can invalidate one frame. Retry without input.
-        for _ in range(5):
-            if (
-                bank_open(reader) is not None
-                and reader.lodestone_open is not None
-                and (not need_unlocks or reader.lodestone_unlocks is not None)
-            ):
-                break
-            self.pause(0.04)
-            reader.sample()
-        self._check()
-        info = reader.info
-        if (
-            (info.pid, info.process_creation_time) != self.identity
-            or not all(self.identity)
-            or info.status not in (native.Status.AVAILABLE, native.Status.PARTIAL)
-            or not 0 <= reader.monotonic_ns() - info.monotonic_ns <= MAX_AGE_NS
-            or reader.player.clock_stalled_ns > MAX_AGE_NS
-            or (reader.player.variable(native.Variable.HEALTH) or 0) <= 0
-            or not reader.position.valid
-            or bank_open(reader) is None
-            or reader.lodestone_open is None
-        ):
-            raise RuntimeError(
-                "Invalid live frame or interface state: " + native.decode_text(info.message)
-            )
-        return as_tile(reader.position)
-
-    def _free(self):
-        if bank_open(self.reader) is not False or self.reader.lodestone_open is not False:
-            raise BlockedError("Bank or lodestone network open during a scene action")
-        if self.reader.position.plane:
-            raise BlockedError("Walking and gathering require surface plane 0")
-
-    def _press(self, name, seconds, wait):
-        """Send a checked chord and release it even when the wait is interrupted."""
-        _, translate = window_keyboard_layout(self.window)
-        chord = resolve_layout_chord(name, translate)
-        if any(
-            self.pressed(key) < 0
-            for key in (*USER_MODIFIERS, *MOUSE_BUTTONS, *(k.virtual_key for k in chord))
-        ):
-            raise BlockedError("Release held keys and mouse buttons")
-        self.keyboard.tap(chord, seconds, self._check, wait)
-
-    def _project(self, tile, height, index=None):
-        reader = self.reader
-        spatial = reader.spatial
-        camera = spatial.camera
-        if (
-            spatial.sample_sequence != reader.info.sequence
-            or camera.scene_epoch != reader.combat.scene_epoch
-            or not camera.scene_epoch
-            or (camera.pid, camera.process_creation_time) != self.identity
-            or not 0 <= reader.monotonic_ns() - camera.observed_ns <= MAX_AGE_NS
-            or camera.physical_viewport_size is None
-        ):
-            return None
-        point = native.ScreenPoint()
-        if index is None:
-            result = reader.library.rs3_project_tile(
-                camera, native.Position(1, *tile, 0), height, point, ctypes.sizeof(point)
-            )
-        else:
-            result = reader.library.rs3_project_actor(
-                camera, reader.npc_spatial[index], height, point, ctypes.sizeof(point)
-            )
-        reader.check_result(result)
-        if not point.valid:
-            return None
-        return point.x, point.y
-
-    def _hover(self, point, *, interface=False):
-        self._check()
-        if any(self.pressed(key) < 0 for key in (*USER_MODIFIERS, *MOUSE_BUTTONS)):
-            raise BlockedError("Release held keys and mouse buttons")
-        previous = self.reader.pointer_walk.menu_cycle
-        scene = self.reader.combat.scene_epoch
-        if not self.move(*point):
-            raise ctypes.WinError()
-        self.pause(HOVER_DELAY)
-        self.refresh()
-        if not interface:
-            self._free()
-        cursor = wintypes.POINT()
-        if not self.cursor(ctypes.byref(cursor)) or (cursor.x, cursor.y) != point:
-            raise PointerMovedError("Pointer moved during targeting")
-        pointer = self.reader.pointer_walk
-        if (
-            not pointer.valid
-            or pointer.menu_cycle == previous
-            or self.reader.combat.scene_epoch != scene
-        ):
-            return None
-        return pointer.action
-
-    def _click(self, point, instance=0):
-        self._check()
-        result = self.click(self.reader.snapshot, instance, DEFAULT_CLICK, *point)
-        if result != native.Result.OK:
-            # The DLL checks foreground ownership again just before sending input.
-            self._check()
-            if result == native.Result.TARGET:
-                raise BlockedError("Projected target no longer available")
-            self.reader.check_result(result)
 
 
 class Game(ForegroundGame):
@@ -544,11 +234,19 @@ class Game(ForegroundGame):
                     avoid.add(target)
                     break
 
-    def _object(self, tiles, heights, action):
+    def _object(self, tiles, heights, action, *, retry_if=None):
         self.refresh()
         self._free()
-        seen = set()
         observed = set()
+        if self._try_object(tiles, heights, action, observed):
+            return
+        if retry_if and self.adjust_camera(retry_if):
+            if self._try_object(tiles, heights, action, observed):
+                return
+        raise BlockedError(f"No confirmed action {action} over {tiles[0]}, observed {observed}")
+
+    def _try_object(self, tiles, heights, action, observed):
+        seen = set()
         for height in heights:
             points = [self._project(tile, height) for tile in tiles]
             points = [p for p in points if p is not None]
@@ -562,8 +260,8 @@ class Game(ForegroundGame):
                 observed.add(hovered)
                 if hovered == action:
                     self._click(point)
-                    return
-        raise BlockedError(f"No confirmed action {action} over {tiles[0]}, observed {observed}")
+                    return True
+        return False
 
     def prepare(self):
         """Visit Burthorpe and request preset 4 once, after bank-root confirmation."""
@@ -614,20 +312,42 @@ class Game(ForegroundGame):
 
     def convert(self, site):
         """Try the centre of the static two-by-two rift, then its component tiles."""
+
+        def needs_rift():
+            if distance(as_tile(self.reader.position), site.rift) > RIFT_INTERACTION_RADIUS:
+                return False
+            _, counts = backpack_counts(self.reader)
+            return bool(counts[site.memory] or counts[site.enriched])
+
         x, y = site.rift
         tiles = [(x + dx, y + dy) for dx in range(2) for dy in range(2)]
         if distance(self.refresh(), site.rift) > RIFT_INTERACTION_RADIUS:
             self.walk(site.rift, 4)
         height = site.height or self.reader.spatial.player.fine_height
-        self._object(tiles, [height, height + 80, height - 80], RIFT)
+        self._object(tiles, [height, height + 80, height - 80], RIFT, retry_if=needs_rift)
 
     def harvest(self, site, *, enriched_only=False):
         """Return the clicked target. A mid-harvest upgrade must never click an ordinary NPC."""
+
+        def targets():
+            return [t for t in candidates(self.reader, site) if not enriched_only or t.enriched]
+
+        def needs_harvest():
+            used, _ = backpack_counts(self.reader)
+            return used < native.BACKPACK_SLOT_COUNT and bool(targets())
+
         self.refresh()
         self._free()
-        for target in candidates(self.reader, site):
-            if enriched_only and not target.enriched:
-                break
+        initial = targets()
+        if not initial:
+            return None
+        clicked = self._try_harvest(site, initial)
+        if clicked is None and self.adjust_camera(needs_harvest):
+            return self._try_harvest(site, targets())
+        return clicked
+
+    def _try_harvest(self, site, targets):
+        for target in targets:
             for offset in (380, 240, 520, 100):
                 current = next(
                     (t for t in candidates(self.reader, site) if t.instance == target.instance),
@@ -636,8 +356,8 @@ class Game(ForegroundGame):
                 if current is None or (target.enriched and not current.enriched):
                     break
                 index = current.index
-                point = self._project(None, offset, index)
-                if point is None or self._hover(point) != HARVEST:
+                point = self._hover_npc(index, offset)
+                if point is None:
                     continue
                 if not any(
                     t.instance == current.instance
@@ -646,14 +366,12 @@ class Game(ForegroundGame):
                     for t in candidates(self.reader, site)
                 ):
                     break
-                new = self._project(None, offset, index)
-                if new and math.dist(point, new) <= MAX_DRIFT_PIXELS:
+                if self._click_npc(point, index, offset, target.instance):
                     print(
                         "Harvesting",
                         native.decode_text(self.reader.npcs[index].name),
                         as_tile(self.reader.npc_spatial[index].tile),
                         flush=True,
                     )
-                    self._click(point, target.instance)
                     return current
         return None

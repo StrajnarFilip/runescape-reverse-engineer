@@ -16,19 +16,23 @@ from .divination_live import (
     LANDING_RADIUS,
     LODESTONES,
     RIFT_INTERACTION_RADIUS,
-    BlockedError,
-    FocusLostError,
     Game,
-    NoProgressError,
-    PointerMovedError,
-    StopRequestedError,
-    as_tile,
-    backpack_counts,
-    bank_open,
     candidates,
     require_lodestone,
 )
-from .divination_path import RouteUnavailableError, SurfaceMap, Tile, distance
+from .divination_path import RouteUnavailableError, SurfaceMap
+from .gathering import (
+    BlockedError,
+    FocusLostError,
+    NoProgressError,
+    PointerMovedError,
+    StopRequestedError,
+    Tile,
+    as_tile,
+    backpack_counts,
+    bank_open,
+    distance,
+)
 
 
 @dataclass(frozen=True)
@@ -265,10 +269,17 @@ def check_route(game, name):
 
 def train_phase(game, site, *, converting, first_gain=False, auto_advance=False):
     """Retry local interactions while only confirmed inventory changes reset recovery."""
+
+    def still_stalled(instance, previous):
+        return backpack(game.reader, site) == previous and any(
+            t.instance == instance for t in candidates(game.reader, site)
+        )
+
     before = None
     retry_at = 0.0
     enriched_retry_at = 0.0
     active_enriched = None
+    awaiting_gain = None
     interruption = None
     while True:
         current = game.refresh()
@@ -303,6 +314,7 @@ def train_phase(game, site, *, converting, first_gain=False, auto_advance=False)
         if interruption:
             print("Colony available again", flush=True)
             retry_at = 0.0
+            awaiting_gain = None
             interruption = None
         if before is not None:
             if converting:
@@ -311,6 +323,7 @@ def train_phase(game, site, *, converting, first_gain=False, auto_advance=False)
                 progress = pack.memories > before.memories or pack.energy > before.energy
             if progress:
                 game.progress()
+                awaiting_gain = None
                 retry_at = time.monotonic() + RETRY_SECONDS
                 if first_gain and not converting:
                     print(f"Harvest confirmed {pack}", flush=True)
@@ -324,7 +337,15 @@ def train_phase(game, site, *, converting, first_gain=False, auto_advance=False)
                     game.convert(site)
                     retry_at = time.monotonic() + RETRY_SECONDS
                 else:
+                    # Two overlapping NPCs can expose the same primary action. If the
+                    # clicked source is still there after a full retry period without
+                    # a gain, try a different view before repeating the same click.
+                    if awaiting_gain is not None:
+                        instance, awaiting_gain = awaiting_gain, None
+                        game.adjust_camera(partial(still_stalled, instance, pack))
+                        continue
                     target = game.harvest(site)
+                    awaiting_gain = target.instance if target else None
                     active_enriched = target.instance if target and target.enriched else None
                     retry_at = time.monotonic() + (RETRY_SECONDS if target else 1)
                     enriched_retry_at = time.monotonic() + ENRICHED_RETRY_SECONDS
@@ -336,9 +357,11 @@ def train_phase(game, site, *, converting, first_gain=False, auto_advance=False)
                     enriched_retry_at = time.monotonic() + ENRICHED_RETRY_SECONDS
                     if target:
                         active_enriched = target.instance
+                        awaiting_gain = target.instance
                         retry_at = time.monotonic() + RETRY_SECONDS
                 elif active_enriched is not None and not enriched:
                     active_enriched = None
+                    awaiting_gain = None
                     retry_at = now
         except (BlockedError, RouteUnavailableError) as error:
             # Continue reading the pack even when a click was blocked. A previous action
@@ -428,6 +451,7 @@ def main(argv=None, *, description=__doc__):
         help="prefer this tier or a lower unlocked route",
     )
     parser.add_argument("--run", action="store_true", help="enable foreground input, F12 stops")
+    parser.add_argument("--no-camera", action="store_true", help="leave the camera angle alone")
     parser.add_argument("--resume", action="store_true", help="preset already loaded, skip bank")
     parser.add_argument(
         "--cycles", type=int, default=0, help="stop after N conversions (0 unlimited)"
@@ -479,6 +503,7 @@ def main(argv=None, *, description=__doc__):
             if args.run:
                 deadline = time.monotonic() + args.duration if args.duration else float("inf")
                 with closing(SurfaceMap()) as surface, Game(reader, surface, deadline) as game:
+                    game.auto_camera = not args.no_camera
                     if args.test_route:
                         check_route(game, args.site)
                     else:

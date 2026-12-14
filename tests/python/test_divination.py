@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 from rs3_reader import native
 from rs3_reader.divination import (
+    RETRY_SECONDS,
     Pack,
     backpack,
     check_route,
@@ -21,15 +22,9 @@ from rs3_reader.divination import (
 from rs3_reader.divination_home import home_button, preset_four
 from rs3_reader.divination_live import (
     BANK_LANDING,
-    HARVEST,
-    REQUIRED_POSE,
-    STOP_KEY,
-    BlockedError,
+    RIFT,
     Game,
     HarvestTarget,
-    PointerMovedError,
-    StopRequestedError,
-    bank_open,
     candidates,
 )
 from rs3_reader.divination_path import (
@@ -39,6 +34,16 @@ from rs3_reader.divination_path import (
     _locations,
     _surface,
     route,
+)
+from rs3_reader.gathering import (
+    NPC_PRIMARY,
+    REQUIRED_POSE,
+    STOP_KEY,
+    WALK,
+    BlockedError,
+    PointerMovedError,
+    StopRequestedError,
+    bank_open,
 )
 
 SITE = select_site(99)
@@ -77,7 +82,7 @@ class RecoveryTests(unittest.TestCase):
     def setUp(self):
         self.now = 0.0
         clock = SimpleNamespace(monotonic=lambda: self.now, sleep=self.advance)
-        for module in ("divination", "divination_live"):
+        for module in ("divination", "divination_live", "gathering"):
             replace = patch(f"rs3_reader.{module}.time", clock)
             replace.start()
             self.addCleanup(replace.stop)
@@ -250,13 +255,72 @@ class RecoveryTests(unittest.TestCase):
     def test_enriched_only_probe_never_clicks_ordinary_fallback(self):
         game = self.game
         game._project = Mock(side_effect=lambda tile, height, index: (10 + index, 10))
-        game._hover = Mock(side_effect=lambda point: HARVEST if point[0] == 10 else 23)
+        game._hover = Mock(side_effect=lambda point: NPC_PRIMARY if point[0] == 10 else 23)
         game._click = Mock()
         with patch("rs3_reader.divination_live.candidates", return_value=[ENRICHED, ORDINARY]):
             self.assertIsNone(Game.harvest(game, SITE, enriched_only=True))
             game._click.assert_not_called()
             self.assertEqual(Game.harvest(game, SITE), ORDINARY)
         game._click.assert_called_once_with((10, 10), ORDINARY.instance)
+
+    def test_occluded_enriched_target_reacquired_at_new_index_after_turn(self):
+        game = self.game
+        moved = ENRICHED._replace(index=3)
+        targets = [ENRICHED, ORDINARY]
+
+        def turn(needed):
+            self.assertTrue(needed())
+            targets[0] = moved
+            return needed()
+
+        game.adjust_camera = Mock(side_effect=turn)
+        game._project = Mock(side_effect=lambda tile, height, index: (10 + index, 10))
+        game._hover = Mock(side_effect=lambda point: WALK if point == (11, 10) else NPC_PRIMARY)
+        game._click = Mock()
+        with patch("rs3_reader.divination_live.candidates", return_value=targets):
+            self.assertEqual(Game.harvest(game, SITE, enriched_only=True), moved)
+            self.assertEqual(Game.harvest(game, SITE, enriched_only=True), moved)
+            targets.pop(0)
+            self.assertIsNone(Game.harvest(game, SITE, enriched_only=True))
+        game.adjust_camera.assert_called_once()
+        self.assertEqual(game._click.call_count, 2)
+        self.assertTrue(
+            all(c.args == ((13, 10), moved.instance) for c in game._click.call_args_list)
+        )
+
+    def test_occluded_rift_gets_new_screen_points(self):
+        game = self.game
+        item = game.reader.items[0]
+        item.item_id, item.quantity = SITE.enriched, 1
+        game.adjust_camera = Mock(side_effect=lambda needed: needed())
+        game._project = Mock(
+            side_effect=lambda *args: (34, 50) if game.adjust_camera.called else (10, 10)
+        )
+        game._hover = Mock(side_effect=lambda point: RIFT if point == (34, 50) else WALK)
+        game._click = Mock()
+        Game.convert(game, SITE)
+        game._click.assert_called_once_with((34, 50))
+        game.adjust_camera.assert_called_once()
+
+    def test_stalled_primary_action_can_turn_only_after_a_full_retry_period(self):
+        game = self.game
+        attempts = []
+
+        def turn(needed):
+            self.assertTrue(needed())
+            attempts.append(self.now)
+            return True
+
+        def harvest(site):
+            return self.gain(site) if attempts else ORDINARY
+
+        game.adjust_camera = turn
+        game.harvest.side_effect = harvest
+        with patch("rs3_reader.divination.candidates", return_value=[ORDINARY]):
+            run_step(
+                game, SITE, partial(train_phase, game, SITE, converting=False, first_gain=True)
+            )
+        self.assertEqual(attempts, [RETRY_SECONDS])
 
     def test_brilliant_route_check_only_teleports_and_walks(self):
         site = select_site(80)
