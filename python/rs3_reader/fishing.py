@@ -514,6 +514,8 @@ class FishingGame(TravelGame):
                 # A blocked interface or missing binding needs fresh evidence.
                 # Travel cannot fix it, so do not open the lodestone network.
                 if self.waiting_for_ui:
+                    if waiting:
+                        print(f"Still waiting. {waiting}", flush=True)
                     continue
                 self.stalls += 1
                 self.recast = True

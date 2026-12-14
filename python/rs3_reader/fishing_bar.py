@@ -22,6 +22,7 @@ COLUMN_PITCH, ROW_PITCH = 45, 36
 # Observed "Use Raw sardine". The action class alone does not identify an item.
 ITEM_ACTION = 25
 MIN_VISIBLE_DIVIDERS = 4
+MIN_DIVIDER_CONTRAST = 24
 ASSIGN_SECONDS = 2.5
 ASSIGN_POLL = 0.1
 
@@ -172,8 +173,11 @@ class InterfaceImage:
             return None
 
         def divider(x, y):
-            # The blue seam above the next row drops sharply into a dark bevel.
-            return self._rgb(x, y)[2] - self._rgb(x, y + round(2 * scale))[2] > 23
+            # Scenery shows through the backpack. The bevel darkens most in
+            # blue over water, but in green over the Barbarian Village bank.
+            upper = self._rgb(x, y)
+            lower = self._rgb(x, y + round(2 * scale))
+            return max(a - b for a, b in zip(upper, lower)) >= MIN_DIVIDER_CONTRAST
 
         # A hover tooltip can cover two of the six horizontal dividers.
         for delta in sorted(range(-round(7 * scale), round(7 * scale) + 1), key=abs):
@@ -236,7 +240,11 @@ def _placement(game, fish):
     image = InterfaceImage(pixels, width, height)
     layout = image.layout()
     if layout is None:
-        raise SetupUnavailableError("Show the 4x7 Backpack and unlocked horizontal Revolution bar")
+        if len(list(image._bars())) == 1:
+            raise SetupUnavailableError(f"Cannot verify the 4x7 Backpack grid to bind {fish.name}")
+        raise SetupUnavailableError(
+            f"Show the unlocked horizontal Revolution bar to bind {fish.name}"
+        )
     index = next(
         (i.slot for i in game.reader.items[: PACK_COLUMNS * PACK_ROWS] if i.item_id == fish.item),
         None,

@@ -31,7 +31,9 @@ from rs3_reader.gathering import (
 )
 
 
-def synthetic_frame(scale=1, *, locked=False, covered=False, occupied=False):
+def synthetic_frame(
+    scale=1, *, locked=False, covered=False, occupied=False, divider_color=(10, 60, 110)
+):
     """Draw only the geometry and colour cues used by the detector."""
     width, height = round(850 * scale), round(430 * scale)
     pixels = bytearray(b"\x40\x32\x20\xff" * (width * height))
@@ -68,7 +70,7 @@ def synthetic_frame(scale=1, *, locked=False, covered=False, occupied=False):
         y = y0 + round(54 * scale) + round(36 * scale * row)
         for col in range(4):
             for dx in (-8, 8):
-                dot(first_x + round((col * 45 + dx) * scale), y, (10, 60, 110))
+                dot(first_x + round((col * 45 + dx) * scale), y, divider_color)
     source = first_x + round(45 * scale), first_y + round(36 * scale)
     target = left + round(3.5 * 37 * scale), top + round(18 * scale)
     for x, y in (source, target) if occupied else (source,):
@@ -123,6 +125,24 @@ class AssignmentTests(unittest.TestCase):
             self.assertFalse(image.has_icon(layout.bar(5), layout.scale))
         for options in ({"locked": True}, {"covered": True}):
             self.assertIsNone(InterfaceImage(*synthetic_frame(**options)[:3]).layout())
+
+    def test_translucent_grid_over_land_keeps_same_slot_coordinates(self):
+        # Relative to the fill (32, 50, 64), the river bank adds about
+        # 35 red, 46 green and just 13 blue at the top of each bevel.
+        original = InterfaceImage(*synthetic_frame(1.5)[:3]).layout()
+        for color in ((67, 96, 77), (32, 96, 77), (67, 50, 77)):
+            image = InterfaceImage(*synthetic_frame(1.5, divider_color=color)[:3])
+            self.assertEqual(image.layout(), original)
+        for color in ((55, 73, 87), (32, 50, 64)):
+            image = InterfaceImage(*synthetic_frame(1.5, divider_color=color)[:3])
+            self.assertIsNone(image.layout())
+
+    def test_unverified_grid_reports_the_fish_and_does_not_drag(self):
+        self.capture.return_value = synthetic_frame(covered=True)
+        with self.assertRaisesRegex(SetupUnavailableError, "Backpack grid to bind sardine"):
+            setup_drop_key(self.game, SARDINE)
+        self.game._hover.assert_not_called()
+        self.game._drag.assert_not_called()
 
     def test_only_unique_unmodified_verified_vacancies(self):
         slots = self.slots
