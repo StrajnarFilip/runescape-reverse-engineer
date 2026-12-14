@@ -106,6 +106,8 @@ static void copy_frame(rs3_snapshot *destination, const rs3_snapshot *source)
     destination->pointer_object_id = source->pointer_object_id;
     destination->pointer_component = source->pointer_component;
     destination->pointer_child = source->pointer_child;
+    destination->revolution_menu = source->revolution_menu;
+    destination->revolution = source->revolution;
     destination->telos_cleanse = source->telos_cleanse;
     destination->encounter_tick_owner = source->encounter_tick_owner;
     destination->encounter_tick_world_state = source->encounter_tick_world_state;
@@ -161,6 +163,8 @@ static void clear_unavailable_frame(rs3_context *context, rs3_snapshot *snapshot
     encounter_clear(snapshot);
     snapshot->pointer_walk = (rs3_pointer_walk){0};
     snapshot->pointer_object_tile = (rs3_position){0};
+    snapshot->revolution_menu = -1;
+    snapshot->revolution = -1;
     snapshot->encounter.status = RS3_UNAVAILABLE;
     snapshot->encounter.reason = context->failure_reason;
 
@@ -224,6 +228,8 @@ static void sample_and_publish(rs3_context *context, rs3_snapshot *snapshot)
     encounter_clear(snapshot);
     snapshot->pointer_walk = (rs3_pointer_walk){0};
     snapshot->pointer_object_tile = (rs3_position){0};
+    snapshot->revolution_menu = -1;
+    snapshot->revolution = -1;
     memset(&snapshot->player_hit_info, 0, sizeof snapshot->player_hit_info);
     snapshot->player_actor_address = 0;
     memset(&snapshot->inventory_info, 0, sizeof snapshot->inventory_info);

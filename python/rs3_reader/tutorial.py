@@ -1,4 +1,4 @@
-"""Skip Tutorial Island on a fresh RS3 character and run the lodestone unlocker."""
+"""Skip Tutorial Island, set Revolution, unlock lodestones and visit the Grand Exchange."""
 
 from __future__ import annotations
 
@@ -19,7 +19,9 @@ from .gathering import (
     StopRequestedError,
     as_tile,
     distance,
+    local_npcs,
 )
+from .gathering_home import capture_client
 from .gathering_travel import BUTTON, LANDING_RADIUS
 from .lodestone_travel import WILDERNESS, WILDERNESS_X, WILDERNESS_Y, UnlockGame
 from .lodestone_unlocker import ERRORS
@@ -30,6 +32,7 @@ from .rotation_keys import USER_MODIFIERS, Input, InputData, MouseInput
 
 GUIDE = "Reginald the Gielinor Guide"
 LUMBRIDGE = BY_FLAG[Flag.LUMBRIDGE]
+VARROCK = BY_FLAG[Flag.VARROCK]
 EXIT_TIMEOUT = 45
 CONTINUE_ACTION = 30
 MOUSE_WHEEL = 0x0800
@@ -40,6 +43,22 @@ ZOOM_STEP_SECONDS = 0.06
 TILT_SECONDS = 1.5
 TRAVEL_PITCH = 65
 TIP_BUTTON = (955, 17, -1)
+OPEN_MENU = 2
+MENU_HEIGHT = 196
+MENU_ROW_CENTER = 139
+MENU_HALF_SPAN = 85
+MENU_EDGE_TOLERANCE = 3
+GEAR_RADIUS = 12
+EXCHANGE_ENTRANCE = (3165, 3484)
+EXCHANGE_RADIUS = 6
+CLERK_NAMES = {"grand exchange clerk"}
+# Live clerk tile -> first walkable tile across the counter, in the same row or column.
+EXCHANGE_COUNTERS = {
+    (3166, 3486): (3166, 3484),
+    (3170, 3490): (3172, 3490),
+    (3159, 3493): (3157, 3493),
+    (3163, 3497): (3163, 3499),
+}
 
 
 @dataclass(frozen=True)
@@ -71,10 +90,45 @@ SETTINGS = Control("Settings", (1431, 0, 5), (-66, -21), anchor=(1, 1))
 SKIP = Control("Skip Tutorial", (1433, 10, -1), (-117, -65))
 YES = Control("Yes", (847, 22, -1), (67, 64), CONTINUE_ACTION, TutorialDialog.CONFIRM)
 REWARD = Control("Continue", (1244, 23, -1), (0, 152), BUTTON, TutorialDialog.REWARD)
+ACTION_BAR = Control("Action Bar Settings", (1430, 256, -1), (535, -240), anchor=(0, 1))
 MAP_TIPS = (
     Control("Minimap tip", TIP_BUTTON, (-229, 434), anchor=(1, 0)),
     Control("World map tip", TIP_BUTTON, (-236, 394), anchor=(1, 0)),
 )
+
+
+def revolution_point(capture, camera, gear):
+    """Find both pale menu borders near the gear before targeting the eighth option."""
+    pixels, width, height, (left, top) = capture
+    if (width, height) != camera.physical_viewport_size or len(pixels) != width * height * 4:
+        raise BlockedError("Game resized while locating the Revolution menu")
+    x, y = gear[0] - left, gear[1] - top
+    scale = height / camera.viewport_height
+    span = round(MENU_HALF_SPAN * width / camera.viewport_width)
+    if not span <= x < width - span:
+        raise BlockedError("Action bar menu is outside the viewport")
+
+    def border(row):
+        if not 0 <= row < height:
+            return False
+        for column in range(x - span, x + span + 1, max(1, span // 10)):
+            index = (row * width + column) * 4
+            color = pixels[index : index + 3]
+            if min(color) < 165 or max(color) - min(color) > 10:
+                return False
+        return True
+
+    radius = round(GEAR_RADIUS * scale)
+    borders = []
+    for row in range(y - radius, y + radius + 1):
+        if border(row) and any(
+            border(row + round(MENU_HEIGHT * scale) + delta)
+            for delta in range(-MENU_EDGE_TOLERANCE, MENU_EDGE_TOLERANCE + 1)
+        ):
+            borders.append(row)
+    if not borders or borders[-1] - borders[0] > MENU_EDGE_TOLERANCE:
+        raise BlockedError("Could not verify the action bar menu bounds")
+    return gear[0], top + borders[len(borders) // 2] + round(MENU_ROW_CENTER * scale)
 
 
 def at_start(reader):
@@ -96,6 +150,16 @@ def at_lumbridge(reader):
         and reader.lodestone_unlocks is not None
         and bool(reader.lodestone_unlocks & LUMBRIDGE.flag)
     )
+
+
+def clerk_counter(reader):
+    """Return the closest verified Varrock clerk's public counter tile on the current plane."""
+    if not reader.position.valid or reader.position.plane:
+        return None
+    here = as_tile(reader.position)
+    positions = (as_tile(reader.npc_spatial[i].tile) for i, _, _ in local_npcs(reader, CLERK_NAMES))
+    targets = (EXCHANGE_COUNTERS[pos] for pos in positions if pos in EXCHANGE_COUNTERS)
+    return min(targets, key=lambda tile: distance(here, tile), default=None)
 
 
 class TutorialGame(UnlockGame):
@@ -151,6 +215,52 @@ class TutorialGame(UnlockGame):
             if at_lumbridge(self.reader) and self.reader.tutorial_dialog == TutorialDialog.REWARD:
                 return
         raise BlockedError("Timed out waiting for Learning the Ropes in Lumbridge")
+
+    def set_revolution(self):
+        """Check the account setting before and after the verified action-bar menu selection."""
+        self.refresh()
+        if self.reader.revolution is True:
+            print("Combat Mode: Revolution already active.", flush=True)
+            return
+        ForegroundGame._free(self)
+        camera = self._camera()
+        if not camera or self.reader.tutorial_dialog != TutorialDialog.NONE:
+            raise BlockedError("Expected the unobstructed action bar")
+        point = ACTION_BAR.point(camera)
+        if self.reader.revolution_menu is False:
+            action = self._hover(point, interface=True)
+            actual = self.reader.pointer_component
+            if action != ACTION_BAR.action or actual != ACTION_BAR.component:
+                raise BlockedError(f"Action bar not confirmed (action {action}, control {actual})")
+            self.world.check(self.identity[0])
+            self._check()
+            self.reader.check_result(self.click(self.reader.snapshot, 0, OPEN_MENU, *point))
+            self._wait_ui(lambda: self.reader.revolution_menu is True, "action bar menu")
+        self.refresh()
+        camera = self._camera()
+        if (
+            self.reader.revolution_menu is not True
+            or not camera
+            or ACTION_BAR.point(camera) != point
+        ):
+            raise BlockedError("Cannot verify Combat Mode: Revolution")
+        row = revolution_point(capture_client(self.window), camera, point)
+        self._hover(row, interface=True)
+        ForegroundGame._free(self)
+        camera = self._camera()
+        if (
+            self.reader.revolution_menu is not True
+            or not camera
+            or ACTION_BAR.point(camera) != point
+            or self.reader.tutorial_dialog != TutorialDialog.NONE
+        ):
+            raise BlockedError("Action bar menu changed")
+        self._click(row)
+        print("Selected Combat Mode: Revolution", flush=True)
+        self._wait_ui(
+            lambda: self.reader.revolution is True and self.reader.revolution_menu is False,
+            "standard Revolution to become active",
+        )
 
     def prepare_camera(self):
         """Raise and zoom out the fresh account's close-up camera over verified game ground."""
@@ -225,6 +335,34 @@ class TutorialGame(UnlockGame):
         self.clear_map_tips()
         super().teleport(key, landing)
 
+    def exchange(self):
+        """Stop on the counter tile across from a live clerk without opening a trade."""
+        self.progress()
+        here = self.refresh()
+        if here[0] in WILDERNESS_X and here[1] in WILDERNESS_Y:
+            print("Leaving the Wilderness via Varrock.", flush=True)
+            self.teleport(VARROCK.key, VARROCK.landing)
+            here = self.refresh()
+        target = clerk_counter(self.reader)
+        if target is None:
+            print("Travelling to the Grand Exchange.", flush=True)
+            self._approach(EXCHANGE_ENTRANCE, EXCHANGE_RADIUS, via_flags={Flag.VARROCK})
+            self._wait_ui(lambda: clerk_counter(self.reader) is not None, "Grand Exchange clerk")
+            here = self.refresh()
+            target = clerk_counter(self.reader)
+        if target is None:
+            raise BlockedError("Grand Exchange clerk no longer visible")
+        if here != target:
+            self.surface = self._map(0)
+            self.walk(target, 0)
+        here = self.refresh()
+        if here != target or clerk_counter(self.reader) != here:
+            raise BlockedError("Arrival at the Grand Exchange counter not confirmed")
+        if self.reader.revolution is not True:
+            raise BlockedError("Revolution no longer confirmed")
+        print(f"At Grand Exchange clerk {here}. Combat Mode: Revolution.", flush=True)
+        return True
+
     def run(self):
         """Complete onboarding once and resume any missing world-eligible defaults."""
         self.refresh()
@@ -241,16 +379,20 @@ class TutorialGame(UnlockGame):
         self.refresh()
         if self.reader.tutorial_dialog != TutorialDialog.NONE:
             raise BlockedError("Unexpected dialog before lodestone travel")
+        self.set_revolution()
         pending = eligible(DEFAULTS, self.world.members, self.reader.lodestone_unlocks)
         print(f"{len(pending)} lodestones pending.", flush=True)
-        if not pending:
-            return True
-        if self.reader.lodestone_unlocks == LUMBRIDGE.flag:
-            self.prepare_camera()
-        else:
-            self.clear_map_tips()
-        failed = self.unlock(DEFAULTS)
+        failed = {}
+        if pending:
+            if self.reader.lodestone_unlocks == LUMBRIDGE.flag:
+                self.prepare_camera()
+            else:
+                self.clear_map_tips()
+            failed = self.unlock(DEFAULTS)
         x, y = self.refresh()
+        remaining = eligible(DEFAULTS, self.world.members, self.reader.lodestone_unlocks)
+        if not remaining:
+            return self.exchange()
         if (
             BY_FLAG[WILDERNESS] in pending
             and x in WILDERNESS_X
@@ -259,13 +401,11 @@ class TutorialGame(UnlockGame):
         ):
             print("Returning to Lumbridge from the Wilderness.", flush=True)
             self.teleport(LUMBRIDGE.key, LUMBRIDGE.landing)
-        self.refresh()
-        remaining = eligible(DEFAULTS, self.world.members, self.reader.lodestone_unlocks)
         for stone in remaining:
             if stone not in failed:
                 self.report(stone, "Not confirmed")
         print(f"{len(remaining)} lodestones remaining.", flush=True)
-        return not remaining
+        return False
 
 
 def main(argv=None):
@@ -290,6 +430,10 @@ def main(argv=None):
             world = detect_world(reader.info.pid)
             print(world.label.replace("·", "/"), as_tile(reader.position), flush=True)
             if args.check:
+                print(
+                    "Revolution:",
+                    {True: "active", False: "inactive", None: "unknown"}[reader.revolution],
+                )
                 if at_start(reader):
                     print("Tutorial Island")
                 elif reader.lodestone_unlocks is None:
@@ -299,6 +443,12 @@ def main(argv=None):
                         print("Learning the Ropes reward open")
                     pending = eligible(DEFAULTS, world.members, reader.lodestone_unlocks)
                     print(f"{len(pending)} lodestones pending.")
+                    if not pending:
+                        print(
+                            "At Grand Exchange clerk."
+                            if clerk_counter(reader) == as_tile(reader.position)
+                            else "Grand Exchange visit pending."
+                        )
                     for stone in pending:
                         report(stone, "Pending")
                 return 0

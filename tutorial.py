@@ -1,4 +1,4 @@
-"""Skip Tutorial Island and unlock the default lodestones without opening the picker."""
+"""Skip Tutorial Island, enable Revolution, unlock lodestones and finish at the G.E."""
 
 import sys
 from pathlib import Path

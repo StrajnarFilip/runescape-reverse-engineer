@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include "player.h"
 #include "process.h"
 #include "variables.h"
 
@@ -108,6 +109,37 @@ static void optional_fishing_base_level(void)
     fixture_destroy(sample);
 }
 
+static void revolution_requires_both_observed_settings(void)
+{
+    fixture *sample = fixture_create_for_profile(&profile_6b17ed95);
+    uint64_t mode = FIXTURE_EXTRA_VARIABLES;
+    uint64_t automatic = mode + FIXTURE_VARIABLE_NODE_BYTES;
+    sample->snapshot->info.status = RS3_AVAILABLE;
+    assert(rs3_snapshot_revolution(NULL) == -1);
+    assert(
+        player_read_variables(sample->context, FIXTURE_PLAYER, FIXTURE_CLIENT, sample->snapshot));
+    assert(rs3_snapshot_revolution(sample->snapshot) == -1);
+    fixture_add_block(sample, mode, 2 * FIXTURE_VARIABLE_NODE_BYTES);
+    fixture_put_variable(sample, FIXTURE_PLAYER_TABLE, mode, 13849, 1);
+    fixture_put_variable(sample, FIXTURE_PLAYER_TABLE, automatic, 13846, 1);
+    assert(
+        player_read_variables(sample->context, FIXTURE_PLAYER, FIXTURE_CLIENT, sample->snapshot));
+    assert(rs3_snapshot_revolution(sample->snapshot) == 0);
+    fixture_put_u32(sample, mode + LAYOUT_VARIABLE_NODE_VALUE_OFFSET, 2);
+    assert(
+        player_read_variables(sample->context, FIXTURE_PLAYER, FIXTURE_CLIENT, sample->snapshot));
+    assert(rs3_snapshot_revolution(sample->snapshot) == 0);
+    fixture_put_u32(sample, automatic + LAYOUT_VARIABLE_NODE_VALUE_OFFSET, 0);
+    assert(
+        player_read_variables(sample->context, FIXTURE_PLAYER, FIXTURE_CLIENT, sample->snapshot));
+    assert(rs3_snapshot_revolution(sample->snapshot) == 1);
+    fixture_mutate_on_read(sample, mode, 2, mode + LAYOUT_VARIABLE_NODE_VALUE_OFFSET, 1);
+    assert(
+        player_read_variables(sample->context, FIXTURE_PLAYER, FIXTURE_CLIENT, sample->snapshot));
+    assert(rs3_snapshot_revolution(sample->snapshot) == -1);
+    fixture_destroy(sample);
+}
+
 static void optional_lodestone_unlocks(void)
 {
     const uint32_t lodestone_varp = 3u;
@@ -184,6 +216,7 @@ int main(void)
 {
     RUN_TEST(lodestones_have_independent_validity);
     RUN_TEST(optional_lodestone_unlocks);
+    RUN_TEST(revolution_requires_both_observed_settings);
     RUN_TEST(optional_divination_base_level);
     RUN_TEST(optional_fishing_base_level);
     RUN_TEST(decodes_player_values_and_sparse_variables);

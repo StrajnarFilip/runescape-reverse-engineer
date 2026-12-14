@@ -558,6 +558,8 @@ RS3_API int32_t rs3_snapshot_fishing_base_level(const rs3_snapshot *snapshot);
 RS3_API int32_t rs3_snapshot_lodestone_unlocks(const rs3_snapshot *snapshot);
 /** Mask of lodestones with observed activation state. Missing words are unknown. */
 RS3_API uint32_t rs3_snapshot_lodestone_known(const rs3_snapshot *snapshot);
+/** Standard Revolution 1, other observed settings 0, unavailable -1. */
+RS3_API int32_t rs3_snapshot_revolution(const rs3_snapshot *snapshot);
 
 /** Additive ABI-v1 accessor. A missing or unmapped tile sets valid to 0. */
 RS3_API int32_t rs3_snapshot_position(const rs3_snapshot *snapshot, rs3_position *out,

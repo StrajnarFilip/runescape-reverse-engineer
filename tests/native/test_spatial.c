@@ -380,6 +380,9 @@ static void pointer_payload_for(const client_profile *profile)
     assert(rs3_snapshot_pointer_walk(test_fixture->snapshot, &walk, sizeof walk) == RS3_OK);
     assert(walk.valid && walk.menu_cycle == 24 && walk.action == 23);
     assert(walk.tile.valid && walk.tile.x == 13266 && walk.tile.y == 5095 && walk.tile.plane == 1);
+    test_fixture->snapshot->info.status = RS3_AVAILABLE;
+    assert(rs3_snapshot_revolution_menu(NULL) == -1);
+    assert(rs3_snapshot_revolution_menu(test_fixture->snapshot) == 0);
     rs3_position tile;
     assert(rs3_snapshot_pointer_object(NULL, &tile, sizeof tile) == -1);
     assert(rs3_snapshot_pointer_object(test_fixture->snapshot, &tile, 1) == -1);
@@ -452,6 +455,38 @@ static void pointer_payload_for(const client_profile *profile)
     spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
     assert(rs3_snapshot_pointer_walk(test_fixture->snapshot, &walk, sizeof walk) == RS3_OK);
     assert(walk.valid && walk.action == 23 && !walk.tile.valid);
+
+    /* Open menu rows are stored in reverse display order, separately from the hover vector. */
+    const uint64_t rows = 0x970000;
+    const uint64_t secondary = FIXTURE_MODULE_BASE + 0x16c8d60;
+    const char revolution[] = "Combat Mode: Revolution";
+    fixture_add_block(test_fixture, rows, 11 * 16);
+    fixture_add_block(test_fixture, secondary + 0x40, sizeof(uint32_t));
+    fixture_put_u32(test_fixture, secondary + 0x40, 1007);
+    fixture_put_u64(test_fixture, menu + 0x1470, rows);
+    fixture_put_u64(test_fixture, menu + 0x1478, rows + 11 * 16);
+    fixture_put_u64(test_fixture, rows + 3 * 16 + 8, entry);
+    fixture_put_u32(test_fixture, menu + 0x17b0, 1);
+    fixture_put_u64(test_fixture, entry + 0x38, secondary);
+    fixture_put_u32(test_fixture, entry + data_offset, 8);
+    fixture_put_u32(test_fixture, entry + data_offset + 4, UINT32_MAX);
+    fixture_put_u32(test_fixture, entry + data_offset + 8, (1430u << 16) | 256u);
+    memcpy(fixture_bytes(test_fixture, entry + 0x18, sizeof revolution), revolution,
+           sizeof revolution);
+    spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
+    assert(!test_fixture->snapshot->pointer_walk.valid);
+    assert(rs3_snapshot_revolution_menu(test_fixture->snapshot) ==
+           (profile == &profile_6b17ed95 ? 1 : -1));
+    fixture_put_u32(test_fixture, entry + data_offset, 9);
+    spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
+    assert(rs3_snapshot_revolution_menu(test_fixture->snapshot) == -1);
+    fixture_put_u32(test_fixture, entry + data_offset, 8);
+    fixture_mutate_on_read(test_fixture, entry, 2, entry + 0x18, 0);
+    spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
+    assert(rs3_snapshot_revolution_menu(test_fixture->snapshot) == -1);
+    fixture_clear_mutation(test_fixture);
+    spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
+    assert(rs3_snapshot_revolution_menu(test_fixture->snapshot) == -1);
     fixture_destroy(test_fixture);
 }
 

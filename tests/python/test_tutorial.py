@@ -7,14 +7,19 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from rs3_reader import native
-from rs3_reader.gathering import BlockedError, StopRequestedError
+from rs3_reader.gathering import REQUIRED_POSE, BlockedError, StopRequestedError
 from rs3_reader.lodestone_world import World
 from rs3_reader.lodestones import DEFAULTS, Flag, eligible
 from rs3_reader.native import TutorialDialog
 from rs3_reader.tutorial import (
+    ACTION_BAR,
+    EXCHANGE_COUNTERS,
+    EXCHANGE_ENTRANCE,
+    EXCHANGE_RADIUS,
     GUIDE,
     LUMBRIDGE,
     MAP_TIPS,
+    OPEN_MENU,
     REWARD,
     SETTINGS,
     SKIP,
@@ -22,7 +27,9 @@ from rs3_reader.tutorial import (
     TutorialGame,
     at_lumbridge,
     at_start,
+    clerk_counter,
     main,
+    revolution_point,
 )
 
 FREE = Flag(sum(stone.flag for stone in eligible(DEFAULTS, False, Flag(0))))
@@ -41,7 +48,7 @@ class TutorialTests(unittest.TestCase):
         game.identity = (123, 456)
         game.world = World(81)
         game.reader = self.reader = SimpleNamespace(
-            info=SimpleNamespace(npc_count=1, pid=123, process_creation_time=456),
+            info=SimpleNamespace(npc_count=1, pid=123, process_creation_time=456, sequence=8),
             npcs=[SimpleNamespace(name=GUIDE.encode())],
             position=native.Position(1, 6709, 126, 0),
             lodestone_unlocks=None,
@@ -49,6 +56,8 @@ class TutorialTests(unittest.TestCase):
             interface_info=SimpleNamespace(interface_count=1),
             interfaces=[native.InterfaceObservation(4, 0, 517, 0)],
             tutorial_dialog=TutorialDialog.NONE,
+            revolution=True,
+            revolution_menu=False,
             pointer_component=None,
             sample=Mock(),
         )
@@ -62,6 +71,7 @@ class TutorialTests(unittest.TestCase):
         game.teleport = Mock()
         game.report = Mock()
         game.unlock = Mock()
+        game.exchange = Mock(return_value=True)
         output = redirect_stdout(io.StringIO())
         output.__enter__()
         self.addCleanup(output.__exit__, None, None, None)
@@ -75,6 +85,139 @@ class TutorialTests(unittest.TestCase):
         self.assertEqual(SETTINGS.point(CAMERA), (-2019, 2058))
         self.assertEqual(YES.point(CAMERA), (-2780, 1163))
         self.assertEqual(REWARD.point(CAMERA), (-2880, 1295))
+
+    def test_revolution_requires_both_menu_borders_at_the_expected_scale(self):
+        x, y = ACTION_BAR.point(CAMERA)
+        width, height = CAMERA.physical_viewport_size
+        left, top = CAMERA.client_screen_x, CAMERA.client_screen_y
+        pixels = bytearray(width * height * 4)
+        capture = pixels, width, height, (left, top)
+        for offset in (0, 293):
+            with self.assertRaises(BlockedError):
+                revolution_point(capture, CAMERA, (x, y))
+            line = (y - top + offset) * width * 4
+            pixels[line : line + width * 4] = b"\xcc\xcc\xcc\x00" * width
+        self.assertEqual(revolution_point(capture, CAMERA, (x, y)), (x, y + 208))
+
+    def test_revolution_opens_verified_gear_and_waits_for_the_mode(self):
+        self.land()
+        self.reader.tutorial_dialog = TutorialDialog.NONE
+        self.reader.revolution = False
+        self.reader.snapshot = object()
+        self.reader.check_result = Mock()
+        self.reader.pointer_component = ACTION_BAR.component
+        self.game.window = 1
+        self.game._check = Mock()
+        self.game._hover.side_effect = [ACTION_BAR.action, None]
+        self.game.click = Mock(
+            side_effect=lambda *args: setattr(self.reader, "revolution_menu", True)
+        )
+
+        def select(point):
+            self.reader.revolution_menu = False
+            self.reader.revolution = True
+
+        self.game._click.side_effect = select
+        with (
+            patch("rs3_reader.tutorial.capture_client"),
+            patch("rs3_reader.tutorial.revolution_point", return_value=(100, 200)),
+        ):
+            self.game.set_revolution()
+            self.game.set_revolution()
+        self.game.click.assert_called_once_with(
+            self.reader.snapshot, 0, OPEN_MENU, *ACTION_BAR.point(CAMERA)
+        )
+        self.game._click.assert_called_once_with((100, 200))
+
+    def test_wrong_gear_or_unrelated_open_menu_stops_before_click(self):
+        self.land()
+        self.reader.tutorial_dialog = TutorialDialog.NONE
+        self.reader.revolution = False
+        self.game.click = Mock()
+        self.game._hover.return_value = ACTION_BAR.action
+        self.reader.pointer_component = SETTINGS.component
+        for menu in (False, None):
+            self.reader.revolution_menu = menu
+            with self.assertRaises(BlockedError):
+                self.game.run()
+        self.game.click.assert_not_called()
+        self.game._click.assert_not_called()
+        self.game.unlock.assert_not_called()
+
+    def place_clerk(self, tile=(3166, 3486)):
+        """Publish a matching NPC identity and pose in the current sample."""
+        self.reader.npcs = [
+            SimpleNamespace(name=b"Grand Exchange clerk", instance_id=7, runtime_id=4)
+        ]
+        pose = SimpleNamespace(
+            instance_id=7,
+            runtime_id=4,
+            tile=native.Position(1, *tile, 0),
+            valid_mask=REQUIRED_POSE,
+            fine_x=0,
+            fine_z=0,
+        )
+        self.reader.spatial = SimpleNamespace(player=pose, sample_sequence=8, npc_count=1)
+        self.reader.npc_spatial = [pose]
+
+    def test_exchange_uses_live_clerk_and_rejects_bankers_and_stale_poses(self):
+        for clerk, target in EXCHANGE_COUNTERS.items():
+            self.place_clerk(clerk)
+            self.assertEqual(clerk_counter(self.reader), target)
+        self.reader.npcs[0].name = b"Banker"
+        self.assertIsNone(clerk_counter(self.reader))
+        self.place_clerk()
+        self.reader.spatial.sample_sequence -= 1
+        self.assertIsNone(clerk_counter(self.reader))
+        self.place_clerk((3140, 3490))
+        self.assertIsNone(clerk_counter(self.reader))
+
+    def test_fully_unlocked_account_goes_to_counter_and_repeat_does_not_move(self):
+        self.land()
+        self.reader.tutorial_dialog = TutorialDialog.NONE
+        self.reader.lodestone_unlocks = FREE
+        self.place_clerk()
+        self.reader.info.npc_count = 0
+        del self.game.exchange
+        self.game.progress = Mock()
+        self.game._approach = Mock(
+            side_effect=lambda *args, **kwargs: setattr(self.reader.info, "npc_count", 1)
+        )
+        self.game._map = Mock()
+        self.game.walk = Mock(
+            side_effect=lambda tile, radius: setattr(
+                self.reader, "position", native.Position(1, *tile, 0)
+            )
+        )
+        self.assertTrue(self.game.run())
+        self.assertTrue(self.game.run())
+        self.game._approach.assert_called_once_with(
+            EXCHANGE_ENTRANCE, EXCHANGE_RADIUS, via_flags={Flag.VARROCK}
+        )
+        self.game.walk.assert_called_once_with((3166, 3484), 0)
+        self.game.unlock.assert_not_called()
+        self.game._click.assert_not_called()
+
+    def test_wilderness_exit_uses_varrock_for_completed_network(self):
+        self.reader.position = native.Position(1, 3142, 3635, 0)
+        self.reader.lodestone_unlocks = FREE
+        self.place_clerk()
+        self.reader.info.npc_count = 0
+        self.game.progress = Mock()
+        del self.game.exchange
+
+        def land_in_varrock(key, landing):
+            self.reader.position = native.Position(1, *landing, 0)
+
+        def arrive(*args, **kwargs):
+            self.reader.position = native.Position(1, 3166, 3484, 0)
+            self.reader.info.npc_count = 1
+
+        self.game.teleport.side_effect = land_in_varrock
+        self.game._approach = Mock(side_effect=arrive)
+        self.assertTrue(self.game.run())
+        self.game.teleport.assert_called_once_with("V", (3214, 3376))
+        self.game._approach.assert_called_once()
 
     def test_complete_order_and_shared_defaults(self):
         controls = [SETTINGS, SKIP, YES, REWARD]
@@ -98,6 +241,7 @@ class TutorialTests(unittest.TestCase):
                 self.reader.tutorial_dialog = TutorialDialog.NONE
 
         def finish(selected):
+            self.game.exchange.assert_not_called()
             self.assertEqual(selected, DEFAULTS)
             self.assertTrue(self.game.travelling)
             self.game.prepare_camera.assert_called_once()
@@ -116,6 +260,7 @@ class TutorialTests(unittest.TestCase):
         self.assertTrue(self.game.run())
         self.assertEqual(clicks, controls)
         self.assertEqual(self.reader.sample.call_count, 2)
+        self.game.exchange.assert_called_once()
 
     def test_reginald_does_not_restart_the_tutorial_on_the_mainland(self):
         self.assertTrue(at_start(self.reader))
@@ -213,6 +358,7 @@ class TutorialTests(unittest.TestCase):
         self.assertFalse(self.game.run())
         self.game.teleport.assert_called_once_with(LUMBRIDGE.key, LUMBRIDGE.landing)
         self.game.report.assert_called_once()
+        self.game.exchange.assert_not_called()
 
     def test_check_does_not_acquire_focus(self):
         with (

@@ -54,6 +54,15 @@
 #define DECEMBER_CONTINUE_ACTION_RVA 0x16c8c20u
 #define MENU_MAX_ENTRIES           512u
 
+#define MENU_OPEN_VECTOR_OFFSET      0x1470u
+#define MENU_LABEL_OFFSET            0x18u
+#define MENU_ENTRY_PREFIX_BYTES      0x54u
+#define MENU_EXTENDED_BUTTON         1007
+#define DECEMBER_EXTENDED_BUTTON_RVA 0x16c8d60u
+#define ACTION_BAR_GEAR              ((1430u << 16) | 256u)
+#define ACTION_BAR_MENU_COUNT        11u
+#define REVOLUTION_OPTION            8u
+
 _Static_assert(sizeof(rs3_actor_spatial) == 88, "ABI spatial actor");
 _Static_assert(sizeof(rs3_camera) == 136, "ABI camera");
 _Static_assert(sizeof(rs3_spatial_info) == 272, "ABI spatial info");
@@ -394,6 +403,42 @@ static void read_camera(rs3_context *context, uint64_t world_state, uint64_t act
     camera->observed_ns = clock_monotonic_ns();
 }
 
+/** The open list is bottom-up, with Cancel first. Reject a reordered or rebuilt menu. */
+static int revolution_menu_matches(rs3_context *context, uint64_t menu)
+{
+    static const char label[] = "Combat Mode: Revolution";
+    uint64_t bounds[2], bounds_after[2], entry, entry_after, action;
+    unsigned char record[MENU_ENTRY_PREFIX_BYTES], after[MENU_ENTRY_PREFIX_BYTES], open;
+    int32_t action_id;
+    if (!memory_read(context, menu + MENU_OPEN_VECTOR_OFFSET, bounds, sizeof bounds) ||
+        !is_valid_remote_pointer(bounds[0]) ||
+        bounds[1] - bounds[0] != ACTION_BAR_MENU_COUNT * MENU_REFERENCE_BYTES)
+    {
+        return 0;
+    }
+    uint64_t slot = bounds[1] - REVOLUTION_OPTION * MENU_REFERENCE_BYTES + sizeof(uint64_t);
+    if (!memory_read_pointer(context, slot, &entry) || !entry ||
+        !memory_read(context, entry, record, sizeof record))
+    {
+        return 0;
+    }
+    action = decode_u64(record + MENU_ENTRY_ACTION_OFFSET);
+    const unsigned char *payload = record + MENU_ENTRY_DATA_OFFSET;
+    return action == context->target.module_base + DECEMBER_EXTENDED_BUTTON_RVA &&
+           memory_read(context, action + MENU_ACTION_ID_OFFSET, &action_id, sizeof action_id) &&
+           action_id == MENU_EXTENDED_BUTTON &&
+           memcmp(record + MENU_LABEL_OFFSET, label, sizeof label) == 0 &&
+           decode_u32(payload) == REVOLUTION_OPTION && decode_i32(payload + 4) == -1 &&
+           decode_u32(payload + 8) == ACTION_BAR_GEAR &&
+           memory_read(context, entry, after, sizeof after) &&
+           !memcmp(record, after, sizeof after) &&
+           memory_read_pointer(context, slot, &entry_after) && entry == entry_after &&
+           memory_read(context, menu + MENU_OPEN_VECTOR_OFFSET, bounds_after,
+                       sizeof bounds_after) &&
+           !memcmp(bounds, bounds_after, sizeof bounds) &&
+           memory_read(context, menu + MENU_OPEN_OFFSET, &open, sizeof open) && open == 1;
+}
+
 /** The December scene actions share a payload prefix, checked by the client at 0x5521b. */
 static void stage_pointer_walk(rs3_context *context, uint64_t world_state,
                                const rs3_actor_spatial *player, rs3_snapshot *snapshot)
@@ -419,8 +464,19 @@ static void stage_pointer_walk(rs3_context *context, uint64_t world_state,
         !memory_read_pointer(context, menu, &vtable) ||
         vtable != module + profile->menu_vtable_rva ||
         !memory_read_pointer(context, menu + sizeof(uint64_t), &vtable) || vtable != world_state ||
-        !memory_read(context, menu + MENU_OPEN_OFFSET, &open, sizeof open) || open ||
-        !memory_read(context, menu + MENU_CYCLE_OFFSET, &cycle, sizeof cycle) ||
+        !memory_read(context, menu + MENU_OPEN_OFFSET, &open, sizeof open))
+    {
+        return;
+    }
+    if (open)
+    {
+        if (open == 1 && profile == &profile_6b17ed95 && revolution_menu_matches(context, menu))
+        {
+            snapshot->revolution_menu = 1;
+        }
+        return;
+    }
+    if (!memory_read(context, menu + MENU_CYCLE_OFFSET, &cycle, sizeof cycle) ||
         !memory_read(context, menu + MENU_VECTOR_OFFSET, entries, sizeof entries) ||
         entries[1] <= entries[0] || (entries[1] - entries[0]) % MENU_REFERENCE_BYTES != 0 ||
         (entries[1] - entries[0]) / MENU_REFERENCE_BYTES > MENU_MAX_ENTRIES ||
@@ -451,6 +507,7 @@ static void stage_pointer_walk(rs3_context *context, uint64_t world_state,
         return;
     }
     out->menu_cycle = cycle;
+    snapshot->revolution_menu = 0;
     out->action = action_id;
     out->valid = 1;
     if (button || dialog)
@@ -488,6 +545,7 @@ void spatial_stage(rs3_context *context, rs3_snapshot *snapshot, uint64_t world_
     memset(&snapshot->pointer_walk, 0, sizeof snapshot->pointer_walk);
     snapshot->pointer_object_tile = (rs3_position){0};
     snapshot->pointer_component = -1;
+    snapshot->revolution_menu = -1;
     info->status = RS3_UNAVAILABLE;
     info->reason = RS3_UNSUPPORTED_CLIENT;
     info->player.tile_reason = RS3_UNSUPPORTED_CLIENT;

@@ -13,7 +13,8 @@ Current capabilities
   client. Run ``python lodestone_unlocker.py`` for the picker, ``--check`` to preview
   the current plan or ``--cli`` to run it. The defaults include Wilderness Crater.
   On a fresh English-language character, ``python tutorial.py`` skips Tutorial
-  Island and runs the same quest-free selection. Hold F12 to stop.
+  Island, enables Revolution, runs the same quest-free selection and stops
+  at a Varrock Grand Exchange clerk. Hold F12 to stop.
 * `Fishing trainer <docs/fishing.rst>`_ for nearby Lure, Bait and small Net spots.
   Run ``python fishing.py --check`` to see the level, nearest eligible spot and
   fish shortcuts. ``python fishing.py`` enables fishing and automatic drops.

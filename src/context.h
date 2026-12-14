@@ -84,6 +84,8 @@ struct rs3_snapshot
     int32_t pointer_object_id;
     int32_t pointer_component;
     int32_t pointer_child;
+    int32_t revolution_menu; /**< Exact action-bar menu 1, closed 0, unavailable or other -1. */
+    int32_t revolution;      /**< Standard Revolution 1, different setting 0, unknown -1. */
     rs3_actor_spatial npc_spatial[RS3_MAX_NPCS];
     rs3_encounter_state encounter;
     rs3_telos_cleanse telos_cleanse;

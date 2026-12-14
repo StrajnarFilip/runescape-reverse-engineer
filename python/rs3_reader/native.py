@@ -938,6 +938,8 @@ def _function_prototypes():
         "snapshot_pointer_walk": (i32, [handle, ctypes.POINTER(PointerWalk), u32]),
         "snapshot_pointer_object": (i32, [handle, ctypes.POINTER(Position), u32]),
         "snapshot_pointer_component": (i32, [handle, ctypes.POINTER(i32)]),
+        "snapshot_revolution_menu": (i32, [handle]),
+        "snapshot_revolution": (i32, [handle]),
         "snapshot_npc_spatial": (
             i32,
             [handle, ctypes.POINTER(ActorSpatial), u32, ctypes.POINTER(u32)],
@@ -1134,6 +1136,8 @@ class Reader:
         self.pointer_object_tile = Position()
         self.pointer_object_id = -1
         self.pointer_component = None
+        self.revolution_menu = None
+        self.revolution = None
         self.npc_spatial = (ActorSpatial * MAX_NPCS)()
         self.npcs = (NPC * MAX_NPCS)()
         self.npc_animations = (NPCAnimation * MAX_NPCS)()
@@ -1239,6 +1243,10 @@ class Reader:
         self.pointer_component = (
             (packed >> 16, packed & 0xFFFF, child.value) if packed > 0 else None
         )
+        menu = library.rs3_snapshot_revolution_menu(snapshot)
+        self.revolution_menu = bool(menu) if menu >= 0 else None
+        mode = library.rs3_snapshot_revolution(snapshot)
+        self.revolution = bool(mode) if mode >= 0 else None
         copy_array(library.rs3_snapshot_npc_spatial, self.npc_spatial)
         copy_array(library.rs3_snapshot_npcs, self.npcs)
         copy_array(library.rs3_snapshot_npc_animations, self.npc_animations)

@@ -43,8 +43,12 @@ The first command reads the current state without input. A normal run selects
 Settings, Skip Tutorial and Yes. **This skips the tutorial on this character.**
 The reader checks the hovered control and the exact English confirmation before
 clicking Yes. It then waits for the Lumbridge landing, activation flag and
-Learning the Ropes reward. It dismisses that reward and adjusts the close-up
-camera for a wider overhead view. Keep the game visible and the mouse free.
+Learning the Ropes reward. It dismisses that reward and selects **Combat Mode:
+Revolution** on the primary action bar. It checks the exact option, menu
+borders and resulting player settings to distinguish Auto Revolution from
+standard Revolution. Leave the bar at its default bottom-left position.
+It also adjusts the close-up camera for a wider overhead view.
+Keep the game visible and the mouse free.
 Hold F12 to stop, including during loading and cutscenes.
 
 The script uses the same quest-free defaults, world filter and activation checks
@@ -53,9 +57,16 @@ can dismiss the first minimap and world map tips on the default layout. A
 different layout or language can prevent it from finding those controls.
 The time limit covers both stages. The default has no overall limit.
 
-Wilderness Crater comes last. After the trip the tutorial script attempts to
-teleport back to Lumbridge. Combat, warnings or interrupted input can prevent
-the return. The script does not confirm PvP prompts.
+Wilderness Crater comes last. Once all eligible defaults are confirmed, the
+script travels to the Varrock Grand Exchange, including on an account that
+already has those unlocks. It checks the live clerk and stops at the public
+side of the counter without opening a trade. A repeat run at the clerk with
+Revolution active and no outstanding unlocks requires no clicks.
+
+The script uses Varrock to leave the Wilderness after a successful run. If
+unlocks remain incomplete it attempts to return to Lumbridge instead.
+Combat, warnings or interrupted input can prevent the return. The script
+does not confirm PvP prompts.
 
 Command line
 ------------
@@ -163,3 +174,11 @@ still needs live verification. The character took damage en route to Wilderness
 Crater and returned to Lumbridge by teleport. Both check commands reported
 zero remaining defaults. The single uninterrupted sequence is covered by a
 simulated test.
+
+A follow-up on World 81 verified the Revolution selection on the English
+action bar. The observed VarPlayer pair (13849, 13846) changed from (1, 1)
+to (2, 0). Both fields must be readable and stable to confirm the setting.
+The script used the Varrock lodestone and reached (3166, 3484) directly
+across from the clerk at (3166, 3486). The other three clerk positions were
+observed and their counter tiles checked against the map. Only the southern
+counter was visited in this test.

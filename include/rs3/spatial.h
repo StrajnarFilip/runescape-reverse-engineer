@@ -144,6 +144,8 @@ RS3_API int32_t rs3_snapshot_pointer_object(const rs3_snapshot *snapshot, rs3_po
                                             uint32_t tile_size);
 /** Return the primary button's packed interface/component ID or -1. Child -1 means static. */
 RS3_API int32_t rs3_snapshot_pointer_component(const rs3_snapshot *snapshot, int32_t *child);
+/** 1 for the verified Revolution context menu, 0 if closed, -1 if unavailable or unrelated. */
+RS3_API int32_t rs3_snapshot_revolution_menu(const rs3_snapshot *snapshot);
 /**
  * Pure projection of a tile centre at an explicitly known terrain height, in fine units.
  * Use rs3_hazard_terrain_height for sampled beam tiles.

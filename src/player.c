@@ -16,6 +16,9 @@
 #define MAX_ADRENALINE_TENTHS     10000
 #define MAX_GLOBAL_COOLDOWN_TICKS 10000
 #define LODESTONE_VARP            3u
+#define COMBAT_MODE_VARP          13849u
+#define AUTO_BAR_VARP             13846u
+#define STANDARD_REVOLUTION       2u
 
 /* Group 69 definitions 28..40, 18523..18529, 22430 and 24967. */
 static const uint32_t network_mask =
@@ -179,6 +182,17 @@ int player_read_variables(rs3_context *context, uint64_t player_address, uint64_
                              &player_table))
     {
         return 0;
+    }
+    /* December action bar: choosing Revolution changed (13849, 13846) from (1, 1) to (2, 0). */
+    uint32_t mode, automatic;
+    snapshot->revolution = -1;
+    if (context->target.profile == &profile_6b17ed95 &&
+        stable_word(context, &player_table, COMBAT_MODE_VARP, &mode) &&
+        stable_word(context, &player_table, AUTO_BAR_VARP, &automatic) &&
+        variable_table_unchanged(context, player_address + LAYOUT_PLAYER_VARIABLE_TABLE_OFFSET,
+                                 &player_table))
+    {
+        snapshot->revolution = mode == STANDARD_REVOLUTION && automatic == 0;
     }
     read_lodestones(context, player_address, &player_table, snapshot);
     /* Read the player-domain variables before opening the client table. */

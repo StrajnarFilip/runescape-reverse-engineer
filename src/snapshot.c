@@ -82,6 +82,16 @@ int32_t rs3_snapshot_pointer_component(const rs3_snapshot *snapshot, int32_t *ch
     return snapshot->pointer_component;
 }
 
+int32_t rs3_snapshot_revolution_menu(const rs3_snapshot *snapshot)
+{
+    if (!snapshot ||
+        (snapshot->info.status != RS3_AVAILABLE && snapshot->info.status != RS3_PARTIAL))
+    {
+        return -1;
+    }
+    return snapshot->revolution_menu;
+}
+
 int32_t rs3_snapshot_pointer_walk(const rs3_snapshot *snapshot, rs3_pointer_walk *out,
                                   uint32_t out_size)
 {
@@ -162,6 +172,16 @@ int32_t rs3_snapshot_lodestone_unlocks(const rs3_snapshot *snapshot)
 uint32_t rs3_snapshot_lodestone_known(const rs3_snapshot *snapshot)
 {
     return rs3_snapshot_lodestone_unlocks(snapshot) < 0 ? 0 : snapshot->lodestone_known;
+}
+
+int32_t rs3_snapshot_revolution(const rs3_snapshot *snapshot)
+{
+    if (!snapshot ||
+        (snapshot->info.status != RS3_AVAILABLE && snapshot->info.status != RS3_PARTIAL))
+    {
+        return -1;
+    }
+    return snapshot->revolution;
 }
 
 int32_t rs3_snapshot_lodestone_open(const rs3_snapshot *snapshot)
