@@ -33,6 +33,7 @@ PRIMARY_OBJECT = 3
 APPROACH_RADIUS = 4
 HOVER_OFFSETS = (240, 450, 90, 660, 840)
 ACTION_TIMEOUT = 12.0
+ACTIVATION_CUTSCENE_SECONDS = 10.0
 TELEPORT_COST = 32
 FOCUS_TIMEOUT = 8.0
 LOCAL_RADIUS = 150
@@ -73,6 +74,7 @@ class Target:
     ids: tuple[int, ...]
     width: int = 3
     length: int = 3
+    post_click_seconds: float = 0.0
 
     @property
     def center(self):
@@ -255,6 +257,10 @@ class UnlockGame(TravelGame):
                 latest = self._project(tile, floor + offset)
                 if latest is not None and math.dist(point, latest) <= MAX_DRIFT_PIXELS:
                     self._click(point)
+                    if target.post_click_seconds:
+                        # The unlock flag can change before the cutscene releases control.
+                        self.recover_at += target.post_click_seconds
+                        self.pause(target.post_click_seconds)
                     return True
         return False
 
@@ -355,7 +361,11 @@ class UnlockGame(TravelGame):
                 raise BlockedError("Lost activation state")
             return bool(self.reader.lodestone_unlocks & stone.flag)
 
-        target = Target(stone.anchor, (stone.object_id, stone.inactive_id))
+        target = Target(
+            stone.anchor,
+            (stone.object_id, stone.inactive_id),
+            post_click_seconds=ACTIVATION_CUTSCENE_SECONDS,
+        )
         self._interact(target, active, "Activate")
 
     def unlock(self, selected):

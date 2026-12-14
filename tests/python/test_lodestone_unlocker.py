@@ -109,6 +109,7 @@ class UnlockTests(unittest.TestCase):
         self.game = game = UnlockGame.__new__(UnlockGame)
         game.world = World(19)
         game.stop = threading.Event()
+        game.recover_at = 60.0
         game.reader = self.reader = SimpleNamespace(
             position=native.Position(1, *DRAYNOR.landing, 0),
             lodestone_unlocks=Flag(0),
@@ -143,6 +144,42 @@ class UnlockTests(unittest.TestCase):
         self.game.progress.assert_called_once()
         self.game.activate(DRAYNOR)
         self.game._click.assert_called_once()
+
+    def test_early_unlock_still_waits_for_cutscene_before_refresh(self):
+        events = []
+
+        def click(point):
+            events.append("click")
+            self.reader.lodestone_unlocks |= DRAYNOR.flag
+
+        def refresh():
+            if events:
+                events.append("refresh")
+            return DRAYNOR.landing
+
+        self.game._click.side_effect = click
+        self.game.refresh.side_effect = refresh
+        self.game.pause.side_effect = events.append
+        self.game.activate(DRAYNOR)
+        self.assertEqual(events[:2], ["click", 10.0])
+        self.assertIn("refresh", events[2:])
+        self.assertEqual(self.game.recover_at, 70.0)
+
+    def test_stop_during_cutscene_cancels_the_next_trip(self):
+        self.game.pause.side_effect = StopRequestedError
+        with self.assertRaises(StopRequestedError):
+            self.game.unlock({DRAYNOR, VARROCK})
+        self.game.pause.assert_called_once_with(10.0)
+        self.game._approach.assert_called_once()
+
+    def test_wall_click_has_no_cutscene_delay(self):
+        self.game.refresh.return_value = WALL.center
+        self.reader.position = native.Position(1, *WALL.center, 0)
+        self.reader.pointer_object_tile = native.Position(1, *WALL.anchor, 0)
+        self.reader.pointer_object_id = WALL.ids[0]
+        self.assertTrue(self.game._try_target(WALL, lambda: True))
+        self.game._click.assert_called_once()
+        self.game.pause.assert_not_called()
 
     def test_wrong_target_never_clicked(self):
         for key, value in (

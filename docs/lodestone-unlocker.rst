@@ -75,7 +75,10 @@ and the current player tile. A placement is the corner of the lodestone's
 footprint. The expected teleport landing is one tile east of that corner,
 with the shared travel code checking observed arrival. A projected object
 must match the primary action, expected ID, footprint and player plane.
-Only an observed activation counts as success.
+After clicking Activate, the unlocker waits 10 seconds for the cutscene
+before checking the activation flag, even if the flag changes immediately.
+F12 still stops the run during the wait. Only an observed activation counts
+as success.
 
 * The western route can use the two
   `White Wolf Mountain caves <https://runescape.wiki/w/White_Wolf_Mountain>`_.
