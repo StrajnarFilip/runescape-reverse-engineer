@@ -52,6 +52,10 @@ _Static_assert(offsetof(rs3_action_bar_slot, raw_packed) == 72, "ABI action bar 
 #define DECEMBER_BANK_PARENT        728u
 #define DECEMBER_LODESTONE_PARENT   772u
 #define UI_LODESTONE_INTERFACE      1092u
+#define DECEMBER_MESSAGE_PARENT     796u
+#define DECEMBER_MESSAGE_INTERFACE  1186u
+#define DECEMBER_MESSAGE_COMPONENT  3u
+#define DECEMBER_TEXT_VTABLE_RVA    0x1510c28u
 #define UI_ENRAGE_INTERFACE         720u
 #define UI_ENRAGE_PARENT_COMPONENT  748u
 #define UI_ENRAGE_HEADING_COMPONENT 3u
@@ -62,6 +66,7 @@ _Static_assert(offsetof(rs3_action_bar_slot, raw_packed) == 72, "ABI action bar 
 #define UI_MAX_COMPONENTS           4096u
 
 static const char enrage_heading[] = "Choose initial enrage.";
+static const char fishing_full_message[] = "You can't carry any more fish.";
 
 typedef struct ui_code_guard
 {
@@ -139,11 +144,13 @@ static int ui_cache_has_id(rs3_context *context, const unsigned char *cache_head
 }
 
 /**
- * Read the labelled heading of generic interface 720. Return 1 for the exact
- * enrage heading, 0 for another heading, -1 for an unreadable/torn record.
+ * Match one component of an attached interface. Return 1 for the exact
+ * text, 0 for another text, -1 for an unreadable/torn record.
  * No game string or component getter is called.
  */
-static int enrage_heading_matches(rs3_context *context, const unsigned char *cache_header)
+static int ui_text_matches(rs3_context *context, const unsigned char *cache_header,
+                           uint32_t interface_id, uint32_t component_id, uint32_t text_vtable_rva,
+                           const char *expected)
 {
     uint64_t cache = decode_u64(cache_header);
     unsigned char pair[16];
@@ -151,7 +158,7 @@ static int enrage_heading_matches(rs3_context *context, const unsigned char *cac
     unsigned char entry[24];
     unsigned char component[32];
     unsigned char text_header[24];
-    if (!memory_read(context, cache + UI_ENRAGE_INTERFACE * 16ull, pair, sizeof pair))
+    if (!memory_read(context, cache + interface_id * 16ull, pair, sizeof pair))
     {
         return -1;
     }
@@ -163,17 +170,15 @@ static int enrage_heading_matches(rs3_context *context, const unsigned char *cac
     uint64_t begin = decode_u64(vector);
     uint64_t end = decode_u64(vector + 8);
     if (!is_valid_remote_pointer(begin) || end < begin || (end - begin) % 24 != 0 ||
-        (end - begin) / 24 > UI_MAX_COMPONENTS ||
-        UI_ENRAGE_HEADING_COMPONENT >= (end - begin) / 24 ||
-        !memory_read(context, begin + UI_ENRAGE_HEADING_COMPONENT * 24ull, entry, sizeof entry))
+        (end - begin) / 24 > UI_MAX_COMPONENTS || component_id >= (end - begin) / 24 ||
+        !memory_read(context, begin + component_id * 24ull, entry, sizeof entry))
     {
         return -1;
     }
     uint64_t object = decode_u64(entry + 16);
     if (!memory_read(context, object, component, sizeof component) ||
-        decode_u64(component) != context->target.module_base + UI_TEXT_VTABLE_RVA ||
-        decode_u32(component + UI_COMPONENT_ID_OFFSET) !=
-            (UI_ENRAGE_HEADING_COMPONENT << 16 | UI_ENRAGE_INTERFACE) ||
+        decode_u64(component) != context->target.module_base + text_vtable_rva ||
+        decode_u32(component + UI_COMPONENT_ID_OFFSET) != (component_id << 16 | interface_id) ||
         !memory_read(context, object + UI_TEXT_OFFSET, text_header, sizeof text_header))
     {
         return -1;
@@ -207,18 +212,18 @@ static int enrage_heading_matches(rs3_context *context, const unsigned char *cac
                   memcmp(text_after, text, (size_t)length) != 0)) ||
         !memory_read(context, object, after, sizeof component) ||
         memcmp(after, component, sizeof component) != 0 ||
-        !memory_read(context, begin + UI_ENRAGE_HEADING_COMPONENT * 24ull, after, sizeof entry) ||
+        !memory_read(context, begin + component_id * 24ull, after, sizeof entry) ||
         memcmp(after, entry, sizeof entry) != 0 ||
         !memory_read(context, interface_record + 8, after, sizeof vector) ||
         memcmp(after, vector, sizeof vector) != 0 ||
-        !memory_read(context, cache + UI_ENRAGE_INTERFACE * 16ull, after, sizeof pair) ||
+        !memory_read(context, cache + interface_id * 16ull, after, sizeof pair) ||
         memcmp(after, pair, sizeof pair) != 0 ||
         !is_valid_utf8((const char *)text, (uint32_t)length))
     {
         return -1;
     }
-    return entry[0] == 0 && length == sizeof enrage_heading - 1 &&
-           memcmp(text, enrage_heading, (size_t)length) == 0;
+    return entry[0] == 0 && length == strlen(expected) &&
+           memcmp(text, expected, (size_t)length) == 0;
 }
 
 /**
@@ -296,6 +301,8 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
     int other_bank_parent = 0;
     int lodestone_attached = 0;
     int other_lodestone_parent = 0;
+    int message_attached = 0;
+    int unexpected_message = 0;
     int enrage_attached = 0;
     int other_enrage_parent = 0;
     for (uint64_t bucket_index = 0; bucket_index < bucket_count; bucket_index++)
@@ -362,6 +369,15 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
                     other_lodestone_parent = 1;
                 }
             }
+            if (december && key == (UI_DESKTOP_ROOT << 16 | DECEMBER_MESSAGE_PARENT))
+            {
+                message_attached = child == (int32_t)DECEMBER_MESSAGE_INTERFACE;
+                unexpected_message |= !message_attached;
+            }
+            else if (december && child == (int32_t)DECEMBER_MESSAGE_INTERFACE)
+            {
+                unexpected_message = 1;
+            }
             if (child == (int32_t)UI_ENRAGE_INTERFACE)
             {
                 if (key == (UI_DESKTOP_ROOT << 16 | UI_ENRAGE_PARENT_COMPONENT))
@@ -383,6 +399,20 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
     {
         return;
     }
+    int fish_message = 0;
+    if (unexpected_message)
+    {
+        fish_message = -1;
+    }
+    else if (message_attached)
+    {
+        /* Other messages can occupy this same dialog. Only exact text permits Esc. */
+        int matches = ui_cache_has_id(context, cache_header, DECEMBER_MESSAGE_INTERFACE) &&
+                      ui_text_matches(context, cache_header, DECEMBER_MESSAGE_INTERFACE,
+                                      DECEMBER_MESSAGE_COMPONENT, DECEMBER_TEXT_VTABLE_RVA,
+                                      fishing_full_message) == 1;
+        fish_message = matches ? 1 : -1;
+    }
     unsigned char bytes[UI_ATTACHMENT_NODE_BYTES];
     for (unsigned index = 0; index < read_count; index++)
     {
@@ -395,7 +425,11 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
             return;
         }
     }
-    int heading = !december && enrage_attached ? enrage_heading_matches(context, cache_header) : 1;
+    int heading =
+        !december && enrage_attached
+            ? ui_text_matches(context, cache_header, UI_ENRAGE_INTERFACE,
+                              UI_ENRAGE_HEADING_COMPONENT, UI_TEXT_VTABLE_RVA, enrage_heading)
+            : 1;
     if (!memory_read(context, bucket_address, buckets_after, bucket_bytes) ||
         memcmp(buckets, buckets_after, bucket_bytes) != 0 ||
         !memory_read(context, manager + UI_ATTACHMENT_HEADER_OFFSET, bytes, sizeof header) ||
@@ -424,6 +458,10 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
         lookup_after != lookup_vtable)
     {
         return;
+    }
+    if (december)
+    {
+        snapshot->fishing_full_message = fish_message;
     }
     if (december && !other_lodestone_parent)
     {
@@ -611,6 +649,7 @@ uint32_t rs3_interface_sizeof(uint32_t structure)
 void interface_clear(rs3_snapshot *snapshot)
 {
     snapshot->lodestone_open = -1;
+    snapshot->fishing_full_message = -1;
     memset(&snapshot->interface_info, 0, sizeof snapshot->interface_info);
     memset(snapshot->interfaces, 0, sizeof snapshot->interfaces);
     memset(snapshot->action_bar, 0, sizeof snapshot->action_bar);

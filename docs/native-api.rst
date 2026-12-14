@@ -126,6 +126,15 @@ from skill entry 10, or zero when absent or outside 1–99. Python exposes
 using the updated Python bindings. See `Fishing <fishing.rst>`_ for the
 level and location checks used before a cast.
 
+``rs3_snapshot_fishing_full_message`` reports 1 for the attached English
+warning "You can't carry any more fish.", 0 when detached and -1 when the
+message differs or the observation is unavailable. Python exposes
+``Reader.fishing_full_message`` as ``True``, ``False`` or ``None``.
+On the December Compatibility Mode profile the reader checks desktop 1477
+component 796, attached interface 1186 and text component 3. It rechecks
+the component, string and attachment records before publishing. A cached
+string by itself does not establish an open warning.
+
 ``rs3_snapshot_lodestone_unlocks`` returns the activated ``enum rs3_lodestone``
 flags for the ten training destinations, Burthorpe and Ashdale. The Python
 equivalent is ``Reader.lodestone_unlocks``, a ``Lodestone`` bit mask. Check for

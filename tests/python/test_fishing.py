@@ -53,6 +53,7 @@ def fixture(origin=(3107, 3433)):
     reader = SimpleNamespace(
         position=native.Position(1, *origin, 0),
         fishing_level=54,
+        fishing_full_message=False,
         info=native.Info(),
         spatial=native.SpatialInfo(),
         npcs=(native.NPC * 4)(),
@@ -255,8 +256,8 @@ class FishingTests(unittest.TestCase):
         self.assertIsNone(game.cast(spots))
         game._click.assert_not_called()
 
-    def test_full_start_clicks_before_drop_and_does_not_wait(self):
-        for item in self.reader.items[2:]:
+    def test_partial_start_clicks_before_drop_and_does_not_wait(self):
+        for item in self.reader.items[2:-1]:
             item.item_id = PIKE.item
         events = []
         self.game._click.side_effect = lambda point, instance: events.append(instance)
@@ -268,16 +269,105 @@ class FishingTests(unittest.TestCase):
         self.game.drop = drop
         with self.assertRaises(StopRequestedError):
             self.game.train()
-        self.assertEqual(events, [11, (PIKE, 26)])
+        self.assertEqual(events, [11, (PIKE, 25)])
         self.game.pause.assert_not_called()
+
+    def test_full_start_dismisses_only_a_confirmed_warning_then_frees_one_slot(self):
+        reader, game = self.reader, self.game
+        events = []
+        for warning in (True, False):
+            with self.subTest(warning=warning):
+                game.previous = None
+                events.clear()
+                reader.fishing_full_message = warning
+                for item in reader.items[2:]:
+                    item.item_id = PIKE.item
+
+                def press(key, seconds, wait):
+                    self.assertTrue(reader.fishing_full_message)
+                    events.append(key)
+
+                def settle(seconds):
+                    reader.fishing_full_message = False
+
+                def drop(fish, count, *, single=False):
+                    self.assertFalse(reader.fishing_full_message)
+                    events.append((fish, count, single))
+                    if single:
+                        reader.items[2].item_id = -1
+                    else:
+                        raise StopRequestedError
+
+                game._press = press
+                game.pause.side_effect = settle
+                game._click.side_effect = lambda point, instance: events.append(instance)
+                game.drop = drop
+                with self.assertRaises(StopRequestedError):
+                    game.train()
+                expected = ["Esc"] if warning else []
+                self.assertEqual(events, [*expected, (PIKE, 26, True), 11, (PIKE, 25, False)])
+
+    def test_unknown_message_or_stuck_warning_prevents_fishing_and_drops(self):
+        game = self.game
+        self.reader.items[2].item_id = TROUT.item
+        self.reader.fishing_full_message = None
+        game._press = Mock()
+        game.drop = Mock()
+        with self.assertRaisesRegex(RuntimeError, "Unknown dialog"):
+            game.train()
+        game._press.assert_not_called()
+        self.reader.fishing_full_message = True
+        with patch("rs3_reader.fishing.MESSAGE_CLOSE_SECONDS", 0):
+            with self.assertRaisesRegex(RuntimeError, "stayed open"):
+                game.train()
+        game._press.assert_called_once()
+        self.assertEqual(game._press.call_args.args[0], "Esc")
+        game._click.assert_not_called()
+        game.drop.assert_not_called()
+
+    def test_warning_during_hover_prevents_click(self):
+        spots, _, _ = self.game.observe()
+
+        def warn(point):
+            self.reader.fishing_full_message = True
+            return NPC_PRIMARY
+
+        self.game._hover.side_effect = warn
+        self.assertIsNone(self.game.cast(spots))
+        self.game._click.assert_not_called()
+
+    def test_warning_during_hold_releases_fish_key_before_esc(self):
+        reader, game = self.reader, self.game
+        reader.items[2].item_id = reader.items[3].item_id = TROUT.item
+        reader.spatial.player.target_runtime_id = 101
+        reader.spatial.player.target_kind = native.SpatialTargetKind.NPC
+        events = []
+
+        def press(key, seconds, wait):
+            events.append(key)
+            if key == "Esc":
+                raise StopRequestedError
+            reader.fishing_full_message = True
+            wait(seconds)
+            events.append("released")
+
+        game._press = press
+        game.pause.side_effect = None
+        game._click = Mock(side_effect=AssertionError)
+        with self.assertRaises(StopRequestedError):
+            game.train()
+        self.assertEqual(events, ["4", "released", "Esc"])
 
     def test_keep_full_includes_unrelated_items_and_stacks(self):
         self.game.keep = True
+        self.reader.fishing_full_message = True
+        self.game._press = Mock()
         self.reader.items[0].quantity = 500
         for item in self.reader.items[2:]:
             item.item_id = 100
         self.game.train()
         self.game._click.assert_not_called()
+        self.game._press.assert_not_called()
 
     def test_active_target_avoids_reclick_then_reselects_when_gone(self):
         player = self.reader.spatial.player

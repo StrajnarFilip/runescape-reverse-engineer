@@ -82,6 +82,7 @@ static void copy_frame(rs3_snapshot *destination, const rs3_snapshot *source)
     destination->fishing_base_level = source->fishing_base_level;
     destination->lodestone_unlocks = source->lodestone_unlocks;
     destination->lodestone_open = source->lodestone_open;
+    destination->fishing_full_message = source->fishing_full_message;
     destination->interface_info = source->interface_info;
     memcpy(destination->interfaces, source->interfaces,
            source->interface_info.interface_count * sizeof(rs3_interface_observation));

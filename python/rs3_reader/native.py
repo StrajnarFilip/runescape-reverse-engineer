@@ -957,6 +957,7 @@ def _function_prototypes():
         "snapshot_fishing_base_level": (i32, [handle]),
         "snapshot_lodestone_unlocks": (i32, [handle]),
         "snapshot_lodestone_open": (i32, [handle]),
+        "snapshot_fishing_full_message": (i32, [handle]),
         "snapshot_position": (i32, [handle, ctypes.POINTER(Position), u32]),
         "effects_sizeof": (u32, [u32]),
         "snapshot_effects_info": (i32, [handle, ctypes.POINTER(EffectsInfo), u32]),
@@ -1093,6 +1094,7 @@ class Reader:
         self.fishing_level = None
         self.lodestone_unlocks = None
         self.lodestone_open = None
+        self.fishing_full_message = None
         self.position = Position()
         self.combat = CombatState()
         self.auto_retaliate = None
@@ -1183,6 +1185,8 @@ class Reader:
         self.lodestone_unlocks = Lodestone(unlocks) if unlocks >= 0 else None
         network = library.rs3_snapshot_lodestone_open(snapshot)
         self.lodestone_open = bool(network) if network >= 0 else None
+        message = library.rs3_snapshot_fishing_full_message(snapshot)
+        self.fishing_full_message = bool(message) if message >= 0 else None
         copy_record(library.rs3_snapshot_position, self.position)
         copy_record(library.rs3_snapshot_combat, self.combat)
         retaliate = ctypes.c_int32()

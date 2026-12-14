@@ -36,6 +36,8 @@ TARGET_SETTLE_SECONDS = 2.4
 MAX_HOVER_ATTEMPTS = 3
 MAX_HOLD_SECONDS = 3.0
 DROP_SETTLE_SECONDS = 1.0
+ESC_HOLD_SECONDS = 0.07
+MESSAGE_CLOSE_SECONDS = 2.0
 FEATHER, FISHING_BAIT = 314, 313
 SUPPLIES = {"lure": FEATHER, "net": None, "bait": FISHING_BAIT}
 
@@ -206,6 +208,8 @@ class FishingGame(ForegroundGame):
         """Do not click or drop without a nearby spot of the selected type."""
         self.refresh()
         self._free()
+        if self.reader.fishing_full_message is None:
+            raise RuntimeError("Unknown dialog state. Clear any open message")
         used, counts = backpack_counts(self.reader)
         spots, local_fish = fishing_plan(
             nearby(self.reader, self.archive), counts, self.requested, self.reader.fishing_level
@@ -219,7 +223,21 @@ class FishingGame(ForegroundGame):
         self.previous = counts
         return spots, used, counts
 
-    def drop(self, fish, before):
+    def dismiss_full_message(self):
+        """Send Esc once for the exact attached warning and wait for detachment."""
+        if self.reader.fishing_full_message is not True:
+            return
+        self._press("Esc", ESC_HOLD_SECONDS, self.pause)
+        end = time.monotonic() + MESSAGE_CLOSE_SECONDS
+        while time.monotonic() < end:
+            self.pause(POLL_SECONDS)
+            self.observe()
+            if self.reader.fishing_full_message is False:
+                print("Closed the full-backpack fishing message", flush=True)
+                return
+        raise RuntimeError("Fishing message stayed open after Esc")
+
+    def drop(self, fish, before, *, single=False):
         """Hold only while this item remains, checking for a real decrease and bar changes."""
         binding = drop_binding(self.reader, fish)
         key = binding.key_label
@@ -229,15 +247,21 @@ class FishingGame(ForegroundGame):
             while time.monotonic() < end:
                 self.pause(POLL_SECONDS)
                 _, _, counts = self.observe()
+                if self.reader.fishing_full_message:
+                    return
                 if drop_binding(self.reader, fish) != binding:
                     raise RuntimeError(f"Binding changed while dropping {fish.name}")
                 if fish not in self.drops or not counts[fish.item]:
                     return
 
-        self._press(key, MAX_HOLD_SECONDS if before > 1 else POLL_SECONDS, hold)
+        self._press(key, POLL_SECONDS if single or before == 1 else MAX_HOLD_SECONDS, hold)
         _, _, counts = self.observe()
         end = time.monotonic() + DROP_SETTLE_SECONDS
         while time.monotonic() < end and counts[fish.item] >= before:
+            if self.reader.fishing_full_message:
+                # The last catch can open the warning during a hold. The keyboard
+                # backend has released the fish key, so train can safely send Esc.
+                return
             self.pause(POLL_SECONDS)
             _, _, counts = self.observe()
         if counts[fish.item] >= before:
@@ -255,15 +279,15 @@ class FishingGame(ForegroundGame):
                 point = self._project(None, offset, spot.index)
                 if point is None or self._hover(point) != NPC_PRIMARY:
                     continue
+                if self.reader.fishing_full_message is not False:
+                    return None
                 if (self.reader.fishing_level or 0) < spot.minimum:
                     return None
                 if spot not in nearby(self.reader, self.archive):
                     break
                 used, counts = backpack_counts(self.reader)
                 supply = SUPPLIES[spot.method]
-                if used == native.BACKPACK_SLOT_COUNT and not any(
-                    counts[fish.item] for fish in self.drops
-                ):
+                if used == native.BACKPACK_SLOT_COUNT:
                     return None
                 if supply and not counts[supply]:
                     return None
@@ -287,6 +311,16 @@ class FishingGame(ForegroundGame):
                 if used == native.BACKPACK_SLOT_COUNT and not drop:
                     print("Backpack full. No eligible drops.", flush=True)
                     return
+                if self.reader.fishing_full_message:
+                    if not drop:
+                        return
+                    self.dismiss_full_message()
+                    pending = active = None
+                    continue
+                if used == native.BACKPACK_SLOT_COUNT:
+                    # A cast with no space can immediately reopen the same warning.
+                    self.drop(drop, counts[drop.item], single=True)
+                    continue
                 player = self.reader.spatial.player
                 if not player.valid_mask & native.SpatialFlags.TARGET:
                     raise RuntimeError("Player target unavailable")
@@ -355,6 +389,7 @@ def main(argv=None, *, run=False, description=__doc__):
                 raise RuntimeError(native.decode_text(reader.info.message) or "No player tile")
             spots = nearby(reader, db)
             used, counts = backpack_counts(reader)
+            print(f"Full-backpack fishing message: {reader.fishing_full_message}")
             print(
                 f"Fishing level {reader.fishing_level} at {as_tile(reader.position)}, "
                 f"{used}/{native.BACKPACK_SLOT_COUNT} slots used"

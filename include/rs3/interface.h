@@ -118,6 +118,8 @@ typedef struct rs3_action_bar_slot
 RS3_API uint32_t rs3_interface_sizeof(uint32_t structure);
 /** Lodestone Network attachment, 1 open, 0 closed, -1 if unavailable. */
 RS3_API int32_t rs3_snapshot_lodestone_open(const rs3_snapshot *snapshot);
+/** 1 for the exact full-fish message, 0 when detached, -1 for other or unknown dialogs. */
+RS3_API int32_t rs3_snapshot_fishing_full_message(const rs3_snapshot *snapshot);
 RS3_API int32_t rs3_snapshot_interface_info(const rs3_snapshot *snapshot, rs3_interface_info *out,
                                             uint32_t out_size);
 /** Copy required-interface observations; unknown entries do not mean closed. */

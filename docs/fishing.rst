@@ -2,8 +2,9 @@ Fishing trainer
 ================
 
 Stand near the water with the spot visible. Use the English Compatibility Mode
-client, the local JS5 cache and the rebuilt Release DLL. Close dialogs and chat
-input, then check the current level, spots and fish keys from the project folder.
+client, the local JS5 cache and the rebuilt Release DLL. Close unrelated dialogs
+and chat input, then check the current level, spots and fish keys from the
+project folder.
 
 .. code-block:: powershell
 
@@ -81,6 +82,15 @@ modifier information. Do not assign chords. F12 is reserved for stopping.
 The check output shows backpack counts as a proxy for icon availability.
 It does not read the rendered highlight.
 
+When the backpack fills, the game can block action-bar keys with the message
+"You can't carry any more fish." The trainer checks the live dialog text
+before dropping. It presses Escape once for this warning and waits up to two
+seconds for it to close. An unknown message or a failed dismissal stops input.
+When all 28 slots are occupied, it frees one slot before casting to avoid
+reopening the warning. With space available, casting still comes first.
+``--check`` shows the message state without dismissing it. ``--keep``
+leaves the warning and fish alone.
+
 After clicking, the trainer can drop fish while the character moves or fishes.
 It checks only fish from the local water type. A short press handles a single
 fish. A batch hold lasts up to three seconds, with repeated checks of the
@@ -96,6 +106,11 @@ Plain keys 3, 4 and 5 reduced the pike, trout and salmon counts. At Lumbridge
 Swamp the reader identified Net 33053 and Bait 33054 and resolved anchovies
 and shrimps to 1 and 2. Net clicking and drops were exercised offline.
 The additional Lumbridge river and Draynor anchors are untested in game.
+
+A 20-second river test started with the warning open and all 28 slots full.
+After Escape the reader confirmed closure. The trainer dropped one trout,
+cast Bait, cleared the remaining trout and salmon and caught and dropped two
+pike. The next check showed the warning closed and two occupied supply slots.
 
 The `Jagex skill list <https://developer.runescape.com/rs/game/player.html>`_
 identifies Fishing as skill 10. The

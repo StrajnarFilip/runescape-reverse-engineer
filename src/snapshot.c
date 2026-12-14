@@ -148,6 +148,16 @@ int32_t rs3_snapshot_lodestone_open(const rs3_snapshot *snapshot)
     return snapshot->lodestone_open;
 }
 
+int32_t rs3_snapshot_fishing_full_message(const rs3_snapshot *snapshot)
+{
+    if (snapshot == NULL ||
+        (snapshot->info.status != RS3_AVAILABLE && snapshot->info.status != RS3_PARTIAL))
+    {
+        return -1;
+    }
+    return snapshot->fishing_full_message;
+}
+
 int32_t rs3_snapshot_divination_base_level(const rs3_snapshot *snapshot)
 {
     return snapshot != NULL ? snapshot->divination_base_level : 0;

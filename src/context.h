@@ -67,6 +67,7 @@ struct rs3_snapshot
     int32_t fishing_base_level;    /**< Zero when the optional skill read is unavailable. */
     int32_t lodestone_unlocks;     /**< Tracked VarPlayer flags, -1 if unavailable. */
     int32_t lodestone_open;        /**< -1 when the attachment graph is unavailable. */
+    int32_t fishing_full_message;  /**< Exact message 1, detached 0, unknown or other -1. */
     rs3_interface_info interface_info;
     rs3_interface_observation interfaces[RS3_REQUIRED_INTERFACES];
     rs3_action_bar_slot action_bar[RS3_MAX_ACTION_BAR_SLOTS];

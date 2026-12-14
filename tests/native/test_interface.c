@@ -404,7 +404,7 @@ static void caller_owned_copy_contract(void)
     fixture_destroy(test_fixture);
 }
 
-static void december_bank_checks_its_own_layout(void)
+static fixture *december_bank_fixture(void)
 {
     fixture *sample = bank_fixture();
     sample->context->target.profile = &profile_6b17ed95;
@@ -439,6 +439,14 @@ static void december_bank_checks_its_own_layout(void)
     assert(bank->open == 1 && bank->interface_id == 517);
     assert(sample->snapshot->interfaces[RS3_UI_ENRAGE - 1].open == -1);
     sample->snapshot->info.status = RS3_AVAILABLE;
+    return sample;
+}
+
+static void december_bank_checks_its_own_layout(void)
+{
+    fixture *sample = december_bank_fixture();
+    const uint32_t bank_key = (1477u << 16) | 728u;
+    const rs3_interface_observation *bank = &sample->snapshot->interfaces[RS3_UI_BANK_PRESET - 1];
     assert(rs3_snapshot_lodestone_open(sample->snapshot) == 0);
     const uint32_t network_key = (1477u << 16) | 772u;
     fixture_put_u64(sample, UI_BUCKETS + (bank_key % 3) * 8, 0);
@@ -459,8 +467,64 @@ static void december_bank_checks_its_own_layout(void)
     fixture_destroy(sample);
 }
 
+static void december_fishing_requires_exact_attached_message(void)
+{
+    static const char message[] = "You can't carry any more fish.";
+    const uint32_t bank_key = (1477u << 16) | 728u;
+    const uint32_t message_key = (1477u << 16) | 796u;
+    const uint32_t dialog = 1186;
+    const uint32_t component = 3;
+    const uint64_t message_bucket = UI_BUCKETS + (message_key % 3) * 8;
+    fixture *sample = december_bank_fixture();
+    rs3_snapshot *snapshot = sample->snapshot;
+    assert(rs3_snapshot_fishing_full_message(NULL) == -1);
+    assert(rs3_snapshot_fishing_full_message(snapshot) == 0);
+    fixture_put_u64(sample, UI_BUCKETS + (bank_key % 3) * 8, 0);
+    fixture_put_u64(sample, message_bucket, UI_NODE);
+    fixture_put_u32(sample, UI_NODE, message_key);
+    fixture_put_u32(sample, UI_VALUE + 12, dialog);
+    fixture_add_block(sample, UI_COMPONENTS, 9 * 24);
+    fixture_add_block(sample, UI_HEADING, 0x1a8);
+    fixture_add_block(sample, UI_TEXT_HEAP, sizeof message);
+    fixture_put_u64(sample, UI_CACHE + dialog * 16 + 8, UI_RECORDS + 0x200);
+    fixture_put_u32(sample, UI_RECORDS + 0x200, dialog);
+    fixture_put_u64(sample, UI_RECORDS + 0x208, UI_COMPONENTS);
+    fixture_put_u64(sample, UI_RECORDS + 0x210, UI_COMPONENTS + 9 * 24);
+    fixture_put_u64(sample, UI_COMPONENTS + component * 24 + 16, UI_HEADING);
+    fixture_put_u64(sample, UI_HEADING, FIXTURE_MODULE_BASE + 0x1510c28);
+    fixture_put_u32(sample, UI_HEADING + 0x18, component << 16 | dialog);
+    fixture_put_u64(sample, UI_HEADING + 0x190, UI_TEXT_HEAP);
+    fixture_put_u64(sample, UI_HEADING + 0x198, sizeof message - 1);
+    fixture_put_u64(sample, UI_HEADING + 0x1a0, 0x8000000000000020ull);
+    memcpy(fixture_bytes(sample, UI_TEXT_HEAP, sizeof message), message, sizeof message);
+    interface_stage(sample->context, snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(rs3_snapshot_fishing_full_message(snapshot) == 1);
+
+    /* A torn read, a different string and a different parent must never permit Escape. */
+    fixture_mutate_on_read(sample, UI_TEXT_HEAP, 2, UI_TEXT_HEAP, 0x41414141);
+    interface_stage(sample->context, snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(rs3_snapshot_fishing_full_message(snapshot) == -1);
+    fixture_clear_mutation(sample);
+    interface_stage(sample->context, snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(rs3_snapshot_fishing_full_message(snapshot) == -1);
+    memcpy(fixture_bytes(sample, UI_TEXT_HEAP, sizeof message), message, sizeof message);
+    fixture_put_u32(sample, UI_NODE, message_key + 3);
+    interface_stage(sample->context, snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(rs3_snapshot_fishing_full_message(snapshot) == -1);
+
+    /* Removing the attachment leaves the exact message cached. */
+    fixture_put_u64(sample, message_bucket, 0);
+    fixture_put_u64(sample, UI_MANAGER + 0x128, 0);
+    interface_stage(sample->context, snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(rs3_snapshot_fishing_full_message(snapshot) == 0);
+    interface_clear(snapshot);
+    assert(rs3_snapshot_fishing_full_message(snapshot) == -1);
+    fixture_destroy(sample);
+}
+
 int main(void)
 {
+    RUN_TEST(december_fishing_requires_exact_attached_message);
     RUN_TEST(december_bank_checks_its_own_layout);
     RUN_TEST(four_curse_bindings);
     RUN_TEST(items_moves_and_preset_switches);
