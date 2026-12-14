@@ -135,15 +135,25 @@ component 796, attached interface 1186 and text component 3. It rechecks
 the component, string and attachment records before publishing. A cached
 string by itself does not establish an open warning.
 
-``rs3_snapshot_lodestone_unlocks`` returns the activated ``enum rs3_lodestone``
-flags for the ten training destinations, Burthorpe and Ashdale. The Python
-equivalent is ``Reader.lodestone_unlocks``, a ``Lodestone`` bit mask. Check for
-``None`` (C returns -1) before testing a bit such as ``Lodestone.YANILLE``.
-Zero is a valid observation with all tracked destinations locked. Opening
-the network is unnecessary. The reader samples VarPlayer 3 twice in the
-captured player table, checks the table header again and masks unrelated
-bits. The installed cache's lodestone object variants and archive 2 group 69
-identify the flags. The inactive variants offer the Activate action.
+``rs3_snapshot_lodestone_unlocks`` returns active ``enum rs3_lodestone`` flags.
+Check ``rs3_snapshot_lodestone_known`` before interpreting a clear bit as locked.
+Python exposes ``Reader.lodestone_unlocks`` and ``Reader.lodestone_known``.
+If the main network word is unavailable the first accessor returns -1
+(``None`` in Python) and the known mask is empty. The network can stay closed.
+
+The decoder reads each player word twice and rechecks the table header. Archive 2
+group 69 maps 22 permanent placements to VarPlayer 3. The other seven use
+separate words and occupy dedicated output bits. Missing optional words clear
+only the matching known flags. These flags describe object variants, not access
+to quests, ships, construction resources or a particular world.
+
+``rs3_snapshot_pointer_object`` copies an ``rs3_position`` and returns the primary
+scenery action's object ID or -1. Python exposes ``Reader.pointer_object_tile``
+and ``Reader.pointer_object_id``. On the December profile, the closed-menu
+handler at RVA ``0x55161`` identifies the primary object action. The entry
+supplies the ID at ``+0x48`` and X/Y at ``+0x4c/+0x50``. Its plane comes from
+the current player. The existing pointer Walk tile stays invalid over scenery.
+See the `lodestone validation notes <lodestone-unlocker.rst#validation>`_.
 
 The original executable additionally provides optional local-player hitmarks
 through ``rs3/combat.h``, with an independent event cursor and explicit overflow

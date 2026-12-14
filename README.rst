@@ -9,6 +9,9 @@ Python. All project source, comments, interface text and documentation use Engli
 Current capabilities
 --------------------
 
+* `Lodestone unlocker <docs/lodestone-unlocker.rst>`_ for the December Compatibility Mode
+  client. Run ``python lodestone_unlocker.py`` for the picker, ``--check`` to preview
+  the current plan or ``--cli`` to run it. The defaults include Wilderness Crater.
 * `Fishing trainer <docs/fishing.rst>`_ for nearby Lure, Bait and small Net spots.
   Run ``python fishing.py --check`` to see the level, nearest eligible spot and
   fish shortcuts. ``python fishing.py`` enables fishing and automatic drops.

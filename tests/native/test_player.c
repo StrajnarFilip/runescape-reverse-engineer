@@ -147,8 +147,42 @@ static void optional_lodestone_unlocks(void)
     fixture_destroy(sample);
 }
 
+static void lodestones_have_independent_validity(void)
+{
+    fixture *sample = fixture_create();
+    const uint32_t variables[] = {3, 2151, 2253, 7040, 8595, 10762, 12735};
+    const uint32_t values[] = {UINT32_MAX, 15, 190, 3, 1u << 22, 1u << 6, 51};
+    const uint32_t count = sizeof variables / sizeof variables[0];
+    const uint32_t all = (1u << 29) - 1;
+    assert(!rs3_snapshot_lodestone_known(NULL));
+    fixture_add_block(sample, FIXTURE_EXTRA_VARIABLES, count * FIXTURE_VARIABLE_NODE_BYTES);
+    for (uint32_t index = 0; index < count; index++)
+    {
+        uint64_t node = FIXTURE_EXTRA_VARIABLES + index * FIXTURE_VARIABLE_NODE_BYTES;
+        fixture_put_variable(sample, FIXTURE_PLAYER_TABLE, node, variables[index], values[index]);
+        assert(fixture_decode(sample));
+        if (!index)
+        {
+            assert(rs3_snapshot_lodestone_known(sample->snapshot) & RS3_LODESTONE_PORT_SARIM);
+            assert(!(rs3_snapshot_lodestone_known(sample->snapshot) & RS3_LODESTONE_LUNAR_ISLE));
+            assert(!(rs3_snapshot_lodestone_unlocks(sample->snapshot) & RS3_LODESTONE_BANDIT_CAMP));
+        }
+    }
+    assert(rs3_snapshot_lodestone_known(sample->snapshot) == all);
+    assert((uint32_t)rs3_snapshot_lodestone_unlocks(sample->snapshot) == all);
+    const uint64_t value = FIXTURE_EXTRA_VARIABLES + LAYOUT_VARIABLE_NODE_VALUE_OFFSET;
+    fixture_put_u32(sample, value + 3 * FIXTURE_VARIABLE_NODE_BYTES, 2);
+    fixture_put_u32(sample, value + 6 * FIXTURE_VARIABLE_NODE_BYTES, 48);
+    assert(fixture_decode(sample));
+    assert(rs3_snapshot_lodestone_known(sample->snapshot) == all);
+    assert((uint32_t)rs3_snapshot_lodestone_unlocks(sample->snapshot) ==
+           (all & ~(RS3_LODESTONE_WENDLEWICK | RS3_LODESTONE_MENAPHOS)));
+    fixture_destroy(sample);
+}
+
 int main(void)
 {
+    RUN_TEST(lodestones_have_independent_validity);
     RUN_TEST(optional_lodestone_unlocks);
     RUN_TEST(optional_divination_base_level);
     RUN_TEST(optional_fishing_base_level);

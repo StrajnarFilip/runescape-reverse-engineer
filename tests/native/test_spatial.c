@@ -274,19 +274,18 @@ static fixture *player_pose_fixture(void)
     return player_pose_fixture_for(&profile_primary);
 }
 
-static fixture *compatibility_pose_fixture(void)
+static fixture *compatibility_pose_fixture_for(const client_profile *profile)
 {
-    fixture *test_fixture = player_pose_fixture_for(&profile_compatibility);
+    fixture *test_fixture = player_pose_fixture_for(profile);
     const unsigned char position[] = {0x48, 0x8d, 0x81, 0x80, 2, 0, 0, 0xc3};
     const unsigned char owner[] = {0x49, 0x8b, 0x40, 8, 0x48, 0x89, 0x41, 0x60};
-    const uint64_t getter = FIXTURE_MODULE_BASE + 0x6ee110u;
-    const uint64_t owner_guard = FIXTURE_MODULE_BASE + 0x38523u;
+    const uint64_t getter = FIXTURE_MODULE_BASE + profile->position_getter_rva;
+    const uint64_t owner_guard = FIXTURE_MODULE_BASE + profile->world_owner_rva;
     fixture_add_block(test_fixture, getter, sizeof position);
     fixture_add_block(test_fixture, owner_guard, sizeof owner);
     memcpy(fixture_bytes(test_fixture, getter, sizeof position), position, sizeof position);
     memcpy(fixture_bytes(test_fixture, owner_guard, sizeof owner), owner, sizeof owner);
-    const uint32_t vtables[] = {profile_compatibility.player_actor_vtable_rva,
-                                profile_compatibility.npc_entity_vtable_rva};
+    const uint32_t vtables[] = {profile->player_actor_vtable_rva, profile->npc_entity_vtable_rva};
     for (unsigned index = 0; index < sizeof vtables / sizeof *vtables; index++)
     {
         uint64_t slot = FIXTURE_MODULE_BASE + vtables[index] + 0xb0;
@@ -294,6 +293,11 @@ static fixture *compatibility_pose_fixture(void)
         fixture_put_u64(test_fixture, slot, getter);
     }
     return test_fixture;
+}
+
+static fixture *compatibility_pose_fixture(void)
+{
+    return compatibility_pose_fixture_for(&profile_compatibility);
 }
 
 static void compatibility_camera_requires_the_pinned_layout(void)
@@ -345,12 +349,12 @@ static void compatibility_camera_requires_the_pinned_layout(void)
     fixture_destroy(test_fixture);
 }
 
-static void scene_walk_uses_the_local_plane(void)
+static void pointer_payload_for(const client_profile *profile)
 {
-    fixture *test_fixture = compatibility_pose_fixture();
+    fixture *test_fixture = compatibility_pose_fixture_for(profile);
     const uint64_t menu = 0x940000, entries = 0x950000, entry = 0x960000;
-    const uint64_t guard = FIXTURE_MODULE_BASE + 0x39024b;
-    const uint64_t walk_action = FIXTURE_MODULE_BASE + 0x16be960;
+    const uint64_t guard = FIXTURE_MODULE_BASE + profile->menu_guard_rva;
+    const uint64_t walk_action = FIXTURE_MODULE_BASE + profile->walk_action_rva;
     const uint32_t data_offset = 0x48;
     const unsigned char cycle_increment[] = {0xff, 0x81, 0xd0, 0x21, 0, 0};
     fixture_add_block(test_fixture, guard, sizeof cycle_increment);
@@ -361,7 +365,7 @@ static void scene_walk_uses_the_local_plane(void)
     fixture_add_block(test_fixture, entry, 0x54);
     fixture_add_block(test_fixture, walk_action + 0x40, sizeof(uint32_t));
     fixture_put_u64(test_fixture, FIXTURE_WORLD + 0x19938, menu);
-    fixture_put_u64(test_fixture, menu, FIXTURE_MODULE_BASE + 0x150d5b0);
+    fixture_put_u64(test_fixture, menu, FIXTURE_MODULE_BASE + profile->menu_vtable_rva);
     fixture_put_u64(test_fixture, menu + 8, FIXTURE_WORLD);
     fixture_put_u64(test_fixture, menu + 0x90, entries);
     fixture_put_u64(test_fixture, menu + 0x98, entries + 16);
@@ -376,9 +380,28 @@ static void scene_walk_uses_the_local_plane(void)
     assert(rs3_snapshot_pointer_walk(test_fixture->snapshot, &walk, sizeof walk) == RS3_OK);
     assert(walk.valid && walk.menu_cycle == 24 && walk.action == 23);
     assert(walk.tile.valid && walk.tile.x == 13266 && walk.tile.y == 5095 && walk.tile.plane == 1);
+    rs3_position tile;
+    assert(rs3_snapshot_pointer_object(NULL, &tile, sizeof tile) == -1);
+    assert(rs3_snapshot_pointer_object(test_fixture->snapshot, &tile, 1) == -1);
+    assert(rs3_snapshot_pointer_object(test_fixture->snapshot, &tile, sizeof tile) == -1);
+    const uint64_t object_action = FIXTURE_MODULE_BASE + 0x16c7e20;
+    fixture_add_block(test_fixture, object_action + 0x40, sizeof(uint32_t));
+    fixture_put_u32(test_fixture, object_action + 0x40, 3);
+    fixture_put_u64(test_fixture, entry + 0x38, object_action);
+    fixture_put_u32(test_fixture, entry + data_offset, 69836);
+    spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
+    assert(rs3_snapshot_pointer_object(test_fixture->snapshot, &tile, sizeof tile) ==
+           (profile == &profile_6b17ed95 ? 69836 : -1));
+    if (profile == &profile_6b17ed95)
+    {
+        assert(tile.valid && tile.x == 13266 && tile.y == 5095 && tile.plane == 1);
+    }
+    assert(!test_fixture->snapshot->pointer_walk.tile.valid);
+    fixture_put_u64(test_fixture, entry + 0x38, walk_action);
 
     fixture_put_u32(test_fixture, entry + data_offset, 1);
     spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
+    assert(rs3_snapshot_pointer_object(test_fixture->snapshot, &tile, sizeof tile) == -1);
     assert(rs3_snapshot_pointer_walk(test_fixture->snapshot, &walk, sizeof walk) == RS3_OK);
     assert(walk.valid && walk.action == 23 && !walk.tile.valid);
 
@@ -388,6 +411,12 @@ static void scene_walk_uses_the_local_plane(void)
     assert(rs3_snapshot_pointer_walk(test_fixture->snapshot, &walk, sizeof walk) == RS3_OK);
     assert(walk.valid && walk.action == 23 && !walk.tile.valid);
     fixture_destroy(test_fixture);
+}
+
+static void scene_walk_uses_the_local_plane(void)
+{
+    pointer_payload_for(&profile_compatibility);
+    pointer_payload_for(&profile_6b17ed95);
 }
 
 static void original_position_and_hit_channel_share_committed_player(void)

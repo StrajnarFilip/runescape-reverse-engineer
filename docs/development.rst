@@ -31,6 +31,11 @@ choose eligible targets and confirm the skill-specific conditions for a click.
 Both inherit ``gathering_travel.TravelGame``, which uses ``gathering_home`` for
 the minimap Home button and ``gathering_path`` for surface routes.
 
+The `lodestone unlocker <lodestone-unlocker.rst>`_ shares the same travel code.
+``lodestones`` holds map placements and selection rules, ``lodestone_world`` checks the
+client's world and ``lodestone_travel`` verifies object hovers and activation.
+``lodestone_unlocker`` serves both the headless CLI and ``lodestone_picker`` Tk UI.
+
 The `PVME melee Telos runner <pvme-telos-runner.rst>`_ documents
 ``rs3_reader.pvme_telos`` and ``rs3_reader.rotation_keys``: an editable guide
 recipe with SendInput/Leonardo transports, manual checkpoints and a track-L

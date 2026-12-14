@@ -66,6 +66,7 @@ struct rs3_snapshot
     int32_t divination_base_level; /**< Zero when the optional skill read is unavailable. */
     int32_t fishing_base_level;    /**< Zero when the optional skill read is unavailable. */
     int32_t lodestone_unlocks;     /**< Tracked VarPlayer flags, -1 if unavailable. */
+    uint32_t lodestone_known;      /**< Flags backed by stable observations. */
     int32_t lodestone_open;        /**< -1 when the attachment graph is unavailable. */
     int32_t fishing_full_message;  /**< Exact message 1, detached 0, unknown or other -1. */
     rs3_interface_info interface_info;
@@ -78,6 +79,8 @@ struct rs3_snapshot
     int32_t auto_retaliate;
     rs3_spatial_info spatial;
     rs3_pointer_walk pointer_walk;
+    rs3_position pointer_object_tile;
+    int32_t pointer_object_id;
     rs3_actor_spatial npc_spatial[RS3_MAX_NPCS];
     rs3_encounter_state encounter;
     rs3_telos_cleanse telos_cleanse;

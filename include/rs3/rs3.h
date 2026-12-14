@@ -90,23 +90,38 @@ enum rs3_reason
     RS3_UNMAPPED_TIMER = 12         /**< The ability has no mapped client timer pair. */
 };
 
-/** Tracked Lodestone Network activations in VarPlayer 3. Other bits are not returned. */
+/** Lodestone activation flags. Additional player words use dedicated output bits. */
 enum rs3_lodestone
 {
     RS3_LODESTONE_AL_KHARID = 1u << 0,
+    RS3_LODESTONE_ARDOUGNE = 1u << 1,
     RS3_LODESTONE_BURTHORPE = 1u << 2,
+    RS3_LODESTONE_CATHERBY = 1u << 3,
     RS3_LODESTONE_DRAYNOR = 1u << 4,
     RS3_LODESTONE_EDGEVILLE = 1u << 5,
     RS3_LODESTONE_FALADOR = 1u << 6,
     RS3_LODESTONE_LUMBRIDGE = 1u << 7,
+    RS3_LODESTONE_PORT_SARIM = 1u << 8,
     RS3_LODESTONE_SEERS_VILLAGE = 1u << 9,
+    RS3_LODESTONE_TAVERLEY = 1u << 10,
     RS3_LODESTONE_VARROCK = 1u << 11,
     RS3_LODESTONE_YANILLE = 1u << 12,
+    RS3_LODESTONE_BANDIT_CAMP = 1u << 13,
+    RS3_LODESTONE_LUNAR_ISLE = 1u << 14,
     RS3_LODESTONE_CANIFIS = 1u << 15,
+    RS3_LODESTONE_EAGLES_PEAK = 1u << 16,
     RS3_LODESTONE_FREMENNIK = 1u << 17,
     RS3_LODESTONE_KARAMJA = 1u << 18,
     RS3_LODESTONE_OO_GLOG = 1u << 19,
-    RS3_LODESTONE_ASHDALE = 1u << 23
+    RS3_LODESTONE_TIRANNWN = 1u << 20,
+    RS3_LODESTONE_WILDERNESS_CRATER = 1u << 21,
+    RS3_LODESTONE_ANACHRONIA = 1u << 22,
+    RS3_LODESTONE_ASHDALE = 1u << 23,
+    RS3_LODESTONE_PRIFDDINAS = 1u << 24,
+    RS3_LODESTONE_MENAPHOS = 1u << 25,
+    RS3_LODESTONE_CITY_OF_UM = 1u << 26,
+    RS3_LODESTONE_FORT_FORINTHRY = 1u << 27,
+    RS3_LODESTONE_WENDLEWICK = 1u << 28
 };
 
 /** Indices into rs3_player.raw_variables and bits of rs3_player.valid_variables. */
@@ -541,6 +556,8 @@ RS3_API int32_t rs3_snapshot_fishing_base_level(const rs3_snapshot *snapshot);
 
 /** Bitwise OR of activated enum rs3_lodestone flags, or -1 on missing or unstable data. */
 RS3_API int32_t rs3_snapshot_lodestone_unlocks(const rs3_snapshot *snapshot);
+/** Mask of lodestones with observed activation state. Missing words are unknown. */
+RS3_API uint32_t rs3_snapshot_lodestone_known(const rs3_snapshot *snapshot);
 
 /** Additive ABI-v1 accessor. A missing or unmapped tile sets valid to 0. */
 RS3_API int32_t rs3_snapshot_position(const rs3_snapshot *snapshot, rs3_position *out,

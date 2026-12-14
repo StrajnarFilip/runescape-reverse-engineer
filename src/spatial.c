@@ -42,9 +42,11 @@
 #define MENU_CYCLE_OFFSET          0x21d0u
 #define MENU_REFERENCE_BYTES       16u
 #define MENU_ENTRY_ACTION_OFFSET   0x38u
-#define MENU_ENTRY_WALK_DATA_OFFSET 0x48u
+#define MENU_ENTRY_DATA_OFFSET     0x48u
 #define MENU_ACTION_ID_OFFSET      0x40u
 #define MENU_WALK_ACTION           23
+#define MENU_OBJECT_PRIMARY        3
+#define DECEMBER_OBJECT_ACTION_RVA 0x16c7e20u
 #define MENU_MAX_ENTRIES           512u
 
 _Static_assert(sizeof(rs3_actor_spatial) == 88, "ABI spatial actor");
@@ -387,10 +389,11 @@ static void read_camera(rs3_context *context, uint64_t world_state, uint64_t act
     camera->observed_ns = clock_monotonic_ns();
 }
 
-/** Read the top closed-menu action and only decode the ground fields of Walk. */
+/** The December scene actions share a payload prefix, checked by the client at 0x5521b. */
 static void stage_pointer_walk(rs3_context *context, uint64_t world_state,
-                               const rs3_actor_spatial *player, rs3_pointer_walk *out)
+                               const rs3_actor_spatial *player, rs3_snapshot *snapshot)
 {
+    rs3_pointer_walk *out = &snapshot->pointer_walk;
     static const unsigned char cycle_increment[] = {0xff, 0x81, 0xd0, 0x21, 0, 0};
     unsigned char instruction[sizeof cycle_increment];
     uint64_t module = context->target.module_base, menu, vtable, cycle, cycle_after;
@@ -399,7 +402,7 @@ static void stage_pointer_walk(rs3_context *context, uint64_t world_state,
     int32_t action_id;
     struct
     {
-        int32_t from_minimap;
+        int32_t object_id_or_minimap;
         int32_t x;
         int32_t y;
     } ground = {0};
@@ -423,8 +426,10 @@ static void stage_pointer_walk(rs3_context *context, uint64_t world_state,
         return;
     }
     int walk = action == module + profile->walk_action_rva && action_id == MENU_WALK_ACTION;
-    if ((walk &&
-         !memory_read(context, entry + MENU_ENTRY_WALK_DATA_OFFSET, &ground, sizeof ground)) ||
+    int object = profile == &profile_6b17ed95 && action == module + DECEMBER_OBJECT_ACTION_RVA &&
+                 action_id == MENU_OBJECT_PRIMARY;
+    if (((walk || object) &&
+         !memory_read(context, entry + MENU_ENTRY_DATA_OFFSET, &ground, sizeof ground)) ||
         !memory_read_pointer(context, entries[1] - sizeof(uint64_t), &entry_after) ||
         entry_after != entry ||
         !memory_read(context, menu + MENU_VECTOR_OFFSET, entries_after, sizeof entries_after) ||
@@ -439,12 +444,20 @@ static void stage_pointer_walk(rs3_context *context, uint64_t world_state,
     out->menu_cycle = cycle;
     out->action = action_id;
     out->valid = 1;
-    /* Scene Walk supplies only X/Y. Ground movement uses the local player's plane. */
-    if (walk && !ground.from_minimap && player->tile.valid &&
-        (player->valid_mask & RS3_SPATIAL_SAME_WORLD) && ground.x >= 0 &&
+    /* Scene actions supply X/Y on the current player's plane. */
+    if (player->tile.valid && (player->valid_mask & RS3_SPATIAL_SAME_WORLD) && ground.x >= 0 &&
         ground.x < MAX_TILE_COORDINATE && ground.y >= 0 && ground.y < MAX_TILE_COORDINATE)
     {
-        out->tile = (rs3_position){1, ground.x, ground.y, player->tile.plane};
+        rs3_position tile = {1, ground.x, ground.y, player->tile.plane};
+        if (walk && !ground.object_id_or_minimap)
+        {
+            out->tile = tile;
+        }
+        else if (object && ground.object_id_or_minimap > 0)
+        {
+            snapshot->pointer_object_id = ground.object_id_or_minimap;
+            snapshot->pointer_object_tile = tile;
+        }
     }
 }
 
@@ -453,6 +466,7 @@ void spatial_stage(rs3_context *context, rs3_snapshot *snapshot, uint64_t world_
     rs3_spatial_info *info = &snapshot->spatial;
     memset(info, 0, sizeof *info);
     memset(&snapshot->pointer_walk, 0, sizeof snapshot->pointer_walk);
+    snapshot->pointer_object_tile = (rs3_position){0};
     info->status = RS3_UNAVAILABLE;
     info->reason = RS3_UNSUPPORTED_CLIENT;
     info->player.tile_reason = RS3_UNSUPPORTED_CLIENT;
@@ -492,7 +506,7 @@ void spatial_stage(rs3_context *context, rs3_snapshot *snapshot, uint64_t world_
             }
         }
     }
-    stage_pointer_walk(context, world_state, &info->player, &snapshot->pointer_walk);
+    stage_pointer_walk(context, world_state, &info->player, snapshot);
     info->npc_count = snapshot->info.npc_count;
     for (uint32_t npc = 0; npc < info->npc_count; npc++)
     {

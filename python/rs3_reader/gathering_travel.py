@@ -25,14 +25,19 @@ LANDING_RADIUS = 3
 LODESTONES = {
     "A": native.Lodestone.AL_KHARID,
     "B": native.Lodestone.BURTHORPE,
+    "C": native.Lodestone.CATHERBY,
     "D": native.Lodestone.DRAYNOR,
     "E": native.Lodestone.EDGEVILLE,
     "F": native.Lodestone.FALADOR,
     "L": native.Lodestone.LUMBRIDGE,
+    "P": native.Lodestone.PORT_SARIM,
     "S": native.Lodestone.SEERS_VILLAGE,
+    "T": native.Lodestone.TAVERLEY,
     "V": native.Lodestone.VARROCK,
     "Y": native.Lodestone.YANILLE,
+    "Alt+A": native.Lodestone.ARDOUGNE,
     "Alt+C": native.Lodestone.CANIFIS,
+    "Alt+E": native.Lodestone.EAGLES_PEAK,
     "Alt+F": native.Lodestone.FREMENNIK,
     "K": native.Lodestone.KARAMJA,
     "O": native.Lodestone.OO_GLOG,
@@ -137,7 +142,7 @@ class TravelGame(ForegroundGame):
             ground = self.reader.pointer_walk.tile
             if (
                 ground.valid
-                and not ground.plane
+                and ground.plane == self.reader.position.plane
                 and as_tile(ground) != as_tile(self.reader.position)
                 and distance(as_tile(ground), tile) <= ARRIVAL_TOLERANCE
                 and self.surface.height(as_tile(ground)) is not None

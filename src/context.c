@@ -81,6 +81,7 @@ static void copy_frame(rs3_snapshot *destination, const rs3_snapshot *source)
     destination->divination_base_level = source->divination_base_level;
     destination->fishing_base_level = source->fishing_base_level;
     destination->lodestone_unlocks = source->lodestone_unlocks;
+    destination->lodestone_known = source->lodestone_known;
     destination->lodestone_open = source->lodestone_open;
     destination->fishing_full_message = source->fishing_full_message;
     destination->interface_info = source->interface_info;
@@ -100,6 +101,8 @@ static void copy_frame(rs3_snapshot *destination, const rs3_snapshot *source)
            source->spatial.npc_count * sizeof(rs3_actor_spatial));
     destination->encounter = source->encounter;
     destination->pointer_walk = source->pointer_walk;
+    destination->pointer_object_tile = source->pointer_object_tile;
+    destination->pointer_object_id = source->pointer_object_id;
     destination->telos_cleanse = source->telos_cleanse;
     destination->encounter_tick_owner = source->encounter_tick_owner;
     destination->encounter_tick_world_state = source->encounter_tick_world_state;
@@ -137,6 +140,7 @@ static void clear_unavailable_frame(rs3_context *context, rs3_snapshot *snapshot
     snapshot->divination_base_level = 0;
     snapshot->fishing_base_level = 0;
     snapshot->lodestone_unlocks = -1;
+    snapshot->lodestone_known = 0;
     snapshot->player.gcd_reason = RS3_NOT_SET;
     interface_clear(snapshot);
     effects_clear(snapshot);
@@ -153,6 +157,7 @@ static void clear_unavailable_frame(rs3_context *context, rs3_snapshot *snapshot
     snapshot->spatial.reason = context->failure_reason;
     encounter_clear(snapshot);
     snapshot->pointer_walk = (rs3_pointer_walk){0};
+    snapshot->pointer_object_tile = (rs3_position){0};
     snapshot->encounter.status = RS3_UNAVAILABLE;
     snapshot->encounter.reason = context->failure_reason;
 
@@ -207,6 +212,7 @@ static void sample_and_publish(rs3_context *context, rs3_snapshot *snapshot)
     snapshot->divination_base_level = 0;
     snapshot->fishing_base_level = 0;
     snapshot->lodestone_unlocks = -1;
+    snapshot->lodestone_known = 0;
     interface_clear(snapshot);
     effects_clear(snapshot);
     snapshot->position = (rs3_position){0};
@@ -214,6 +220,7 @@ static void sample_and_publish(rs3_context *context, rs3_snapshot *snapshot)
     memset(&snapshot->spatial, 0, sizeof snapshot->spatial);
     encounter_clear(snapshot);
     snapshot->pointer_walk = (rs3_pointer_walk){0};
+    snapshot->pointer_object_tile = (rs3_position){0};
     memset(&snapshot->player_hit_info, 0, sizeof snapshot->player_hit_info);
     snapshot->player_actor_address = 0;
     memset(&snapshot->inventory_info, 0, sizeof snapshot->inventory_info);

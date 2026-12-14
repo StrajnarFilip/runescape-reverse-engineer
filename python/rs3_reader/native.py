@@ -114,19 +114,34 @@ class Lodestone(IntFlag):
     """Activation bits exposed by enum rs3_lodestone."""
 
     AL_KHARID = 1 << 0
+    ARDOUGNE = 1 << 1
     BURTHORPE = 1 << 2
+    CATHERBY = 1 << 3
     DRAYNOR = 1 << 4
     EDGEVILLE = 1 << 5
     FALADOR = 1 << 6
     LUMBRIDGE = 1 << 7
+    PORT_SARIM = 1 << 8
     SEERS_VILLAGE = 1 << 9
+    TAVERLEY = 1 << 10
     VARROCK = 1 << 11
     YANILLE = 1 << 12
+    BANDIT_CAMP = 1 << 13
+    LUNAR_ISLE = 1 << 14
     CANIFIS = 1 << 15
+    EAGLES_PEAK = 1 << 16
     FREMENNIK = 1 << 17
     KARAMJA = 1 << 18
     OO_GLOG = 1 << 19
+    TIRANNWN = 1 << 20
+    WILDERNESS_CRATER = 1 << 21
+    ANACHRONIA = 1 << 22
     ASHDALE = 1 << 23
+    PRIFDDINAS = 1 << 24
+    MENAPHOS = 1 << 25
+    CITY_OF_UM = 1 << 26
+    FORT_FORINTHRY = 1 << 27
+    WENDLEWICK = 1 << 28
 
 
 class Variable(IntEnum):
@@ -913,6 +928,7 @@ def _function_prototypes():
         "spatial_sizeof": (u32, [u32]),
         "snapshot_spatial": (i32, [handle, ctypes.POINTER(SpatialInfo), u32]),
         "snapshot_pointer_walk": (i32, [handle, ctypes.POINTER(PointerWalk), u32]),
+        "snapshot_pointer_object": (i32, [handle, ctypes.POINTER(Position), u32]),
         "snapshot_npc_spatial": (
             i32,
             [handle, ctypes.POINTER(ActorSpatial), u32, ctypes.POINTER(u32)],
@@ -958,6 +974,7 @@ def _function_prototypes():
         "snapshot_divination_base_level": (i32, [handle]),
         "snapshot_fishing_base_level": (i32, [handle]),
         "snapshot_lodestone_unlocks": (i32, [handle]),
+        "snapshot_lodestone_known": (u32, [handle]),
         "snapshot_lodestone_open": (i32, [handle]),
         "snapshot_fishing_full_message": (i32, [handle]),
         "snapshot_position": (i32, [handle, ctypes.POINTER(Position), u32]),
@@ -1095,6 +1112,7 @@ class Reader:
         self.divination_level = None
         self.fishing_level = None
         self.lodestone_unlocks = None
+        self.lodestone_known = Lodestone(0)
         self.lodestone_open = None
         self.fishing_full_message = None
         self.position = Position()
@@ -1102,6 +1120,8 @@ class Reader:
         self.auto_retaliate = None
         self.spatial = SpatialInfo()
         self.pointer_walk = PointerWalk()
+        self.pointer_object_tile = Position()
+        self.pointer_object_id = -1
         self.npc_spatial = (ActorSpatial * MAX_NPCS)()
         self.npcs = (NPC * MAX_NPCS)()
         self.npc_animations = (NPCAnimation * MAX_NPCS)()
@@ -1185,6 +1205,7 @@ class Reader:
         self.fishing_level = library.rs3_snapshot_fishing_base_level(snapshot) or None
         unlocks = library.rs3_snapshot_lodestone_unlocks(snapshot)
         self.lodestone_unlocks = Lodestone(unlocks) if unlocks >= 0 else None
+        self.lodestone_known = Lodestone(library.rs3_snapshot_lodestone_known(snapshot))
         network = library.rs3_snapshot_lodestone_open(snapshot)
         self.lodestone_open = bool(network) if network >= 0 else None
         message = library.rs3_snapshot_fishing_full_message(snapshot)
@@ -1196,6 +1217,9 @@ class Reader:
         self.auto_retaliate = bool(retaliate.value) if retaliate.value >= 0 else None
         copy_record(library.rs3_snapshot_spatial, self.spatial)
         copy_record(library.rs3_snapshot_pointer_walk, self.pointer_walk)
+        self.pointer_object_id = library.rs3_snapshot_pointer_object(
+            snapshot, self.pointer_object_tile, ctypes.sizeof(Position)
+        )
         copy_array(library.rs3_snapshot_npc_spatial, self.npc_spatial)
         copy_array(library.rs3_snapshot_npcs, self.npcs)
         copy_array(library.rs3_snapshot_npc_animations, self.npc_animations)

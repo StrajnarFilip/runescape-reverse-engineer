@@ -26,6 +26,7 @@ static void failed_sample_clears_every_field(void)
     assert(rs3_sample(test_fixture->context, snapshot) == RS3_OK);
     assert(rs3_copy_latest(test_fixture->context, snapshot) == RS3_OK);
     assert(rs3_snapshot_lodestone_unlocks(snapshot) == RS3_LODESTONE_DRAYNOR);
+    assert(rs3_snapshot_lodestone_known(snapshot) & RS3_LODESTONE_DRAYNOR);
     assert(snapshot->player.valid_variables != 0);
     assert(rs3_snapshot_divination_base_level(snapshot) == 54);
     assert(rs3_snapshot_fishing_base_level(snapshot) == 32);
@@ -38,6 +39,7 @@ static void failed_sample_clears_every_field(void)
     assert(rs3_snapshot_divination_base_level(snapshot) == 0);
     assert(rs3_snapshot_fishing_base_level(snapshot) == 0);
     assert(rs3_snapshot_lodestone_unlocks(snapshot) == -1);
+    assert(!rs3_snapshot_lodestone_known(snapshot));
     assert(snapshot->info.npc_count == 0 && snapshot->info.hit_count == 0);
     assert(test_fixture->context->hit_event_sequence == 1);
     fixture_destroy(test_fixture);

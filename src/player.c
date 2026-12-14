@@ -17,12 +17,28 @@
 #define MAX_GLOBAL_COOLDOWN_TICKS 10000
 #define LODESTONE_VARP            3u
 
-static const uint32_t tracked_lodestones =
-    RS3_LODESTONE_AL_KHARID | RS3_LODESTONE_BURTHORPE | RS3_LODESTONE_DRAYNOR |
-    RS3_LODESTONE_EDGEVILLE | RS3_LODESTONE_FALADOR | RS3_LODESTONE_LUMBRIDGE |
-    RS3_LODESTONE_SEERS_VILLAGE | RS3_LODESTONE_VARROCK | RS3_LODESTONE_YANILLE |
-    RS3_LODESTONE_CANIFIS | RS3_LODESTONE_FREMENNIK | RS3_LODESTONE_KARAMJA |
-    RS3_LODESTONE_OO_GLOG | RS3_LODESTONE_ASHDALE;
+/* Group 69 definitions 28..40, 18523..18529, 22430 and 24967. */
+static const uint32_t network_mask =
+    ((1u << 13) - 1) | (((1u << 7) - 1) << 15) | RS3_LODESTONE_ASHDALE | RS3_LODESTONE_PRIFDDINAS;
+
+/** Match the active object variant in the other VarPlayer words. */
+typedef struct lodestone_variant
+{
+    uint32_t variable;
+    uint32_t mask;
+    uint32_t active;
+    uint32_t flag;
+} lodestone_variant;
+
+static const lodestone_variant variants[] = {
+    {2151, 0x7fff, 15, RS3_LODESTONE_BANDIT_CAMP},
+    {2253, 0xfffff, 190, RS3_LODESTONE_LUNAR_ISLE},
+    {7040, 1u, 1u, RS3_LODESTONE_MENAPHOS},
+    {7040, 2u, 2u, RS3_LODESTONE_CITY_OF_UM},
+    {8595, 1u << 22, 1u << 22, RS3_LODESTONE_ANACHRONIA},
+    {10762, 1u << 6, 1u << 6, RS3_LODESTONE_FORT_FORINTHRY},
+    {12735, 0x7f, 51, RS3_LODESTONE_WENDLEWICK},
+};
 
 static int variable_is_valid(const rs3_player *player, unsigned variable)
 {
@@ -100,22 +116,57 @@ int player_decode_statistics(rs3_context *context, uint64_t client_address, rs3_
     return 1;
 }
 
-/** Cache group 69 maps the lodestone object variants to single bits of this player word. */
-static int32_t read_lodestone_unlocks(rs3_context *context, uint64_t player_address,
-                                      const variable_table *table)
+static int stable_word(rs3_context *context, const variable_table *table, uint32_t variable,
+                       uint32_t *word)
 {
     int64_t first, second;
     int present;
-    if (!variable_table_find(context, table, LODESTONE_VARP, &first, &present) || !present ||
+    if (!variable_table_find(context, table, variable, &first, &present) || !present ||
         first < INT32_MIN || first > UINT32_MAX ||
-        !variable_table_find(context, table, LODESTONE_VARP, &second, &present) || !present ||
-        first != second ||
-        !variable_table_unchanged(context, player_address + LAYOUT_PLAYER_VARIABLE_TABLE_OFFSET,
-                                  table))
+        !variable_table_find(context, table, variable, &second, &present) || !present ||
+        first != second)
     {
-        return -1;
+        return 0;
     }
-    return (int32_t)((uint32_t)first & tracked_lodestones);
+    *word = (uint32_t)first;
+    return 1;
+}
+
+static void read_lodestones(rs3_context *context, uint64_t player_address,
+                            const variable_table *table, rs3_snapshot *snapshot)
+{
+    uint32_t word;
+    snapshot->lodestone_unlocks = -1;
+    snapshot->lodestone_known = 0;
+    if (!stable_word(context, table, LODESTONE_VARP, &word))
+    {
+        return;
+    }
+    uint32_t active = word & network_mask;
+    uint32_t known = network_mask;
+    int available = 0;
+    for (size_t index = 0; index < sizeof variants / sizeof variants[0]; index++)
+    {
+        const lodestone_variant *variant = &variants[index];
+        if (!index || variant->variable != variants[index - 1].variable)
+        {
+            available = stable_word(context, table, variant->variable, &word);
+        }
+        if (available)
+        {
+            known |= variant->flag;
+            if ((word & variant->mask) == variant->active)
+            {
+                active |= variant->flag;
+            }
+        }
+    }
+    if (variable_table_unchanged(context, player_address + LAYOUT_PLAYER_VARIABLE_TABLE_OFFSET,
+                                 table))
+    {
+        snapshot->lodestone_unlocks = (int32_t)active;
+        snapshot->lodestone_known = known;
+    }
 }
 
 int player_read_variables(rs3_context *context, uint64_t player_address, uint64_t client_address,
@@ -129,7 +180,7 @@ int player_read_variables(rs3_context *context, uint64_t player_address, uint64_
     {
         return 0;
     }
-    snapshot->lodestone_unlocks = read_lodestone_unlocks(context, player_address, &player_table);
+    read_lodestones(context, player_address, &player_table, snapshot);
     /* Read the player-domain variables before opening the client table. */
     for (unsigned pass = 0; pass < 2; pass++)
     {

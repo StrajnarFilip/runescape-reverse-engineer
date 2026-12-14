@@ -139,6 +139,9 @@ RS3_API int32_t rs3_snapshot_npc_spatial(const rs3_snapshot *snapshot, rs3_actor
 /** Copy the pointer's default action. Scene Walk uses the observed local player's plane. */
 RS3_API int32_t rs3_snapshot_pointer_walk(const rs3_snapshot *snapshot, rs3_pointer_walk *out,
                                           uint32_t out_size);
+/** Copy the hovered primary scenery action's tile and return its object ID, or -1. */
+RS3_API int32_t rs3_snapshot_pointer_object(const rs3_snapshot *snapshot, rs3_position *tile,
+                                            uint32_t tile_size);
 /**
  * Pure projection of a tile centre at an explicitly known terrain height, in fine units.
  * Use rs3_hazard_terrain_height for sampled beam tiles.

@@ -422,7 +422,7 @@ class ForegroundGame:
         point = native.ScreenPoint()
         if index is None:
             result = reader.library.rs3_project_tile(
-                camera, native.Position(1, *tile, 0), height, point, ctypes.sizeof(point)
+                camera, native.Position(1, *tile, camera.plane), height, point, ctypes.sizeof(point)
             )
         else:
             result = reader.library.rs3_project_actor(

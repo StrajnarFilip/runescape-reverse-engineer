@@ -1,7 +1,7 @@
 """Local JS5 terrain and A* walking. No saved routes or screen coordinates.
 
 Format references: skillbert/rsmv a92b8920, mapsquare_tiles_nxt, mapsquare_locations
-and locs. Only surface travel is supported. Game interaction and arrival checks
+and locs. Each map searches one plane. Game interaction and arrival checks
 remain necessary because the local map cannot account for every live obstacle.
 """
 
@@ -36,7 +36,7 @@ def _smart(reader):
     return first if first < 128 else ((first - 128) << 8) | reader.read_unsigned()
 
 
-def _surface(data):
+def _surface(data, plane=0):
     reader = ByteReader(data)
     if reader.read_bytes(5) != b"jagx\x01":
         raise DecodeError("Unknown NXT terrain format")
@@ -63,11 +63,23 @@ def _surface(data):
                         _smart(reader)
             grid.append((flags, height))
         layers[layer] = grid
-        if layer == 1 and 0 in layers:
+        if layer >= max(plane, 1) and 0 in layers:
             break
     if 0 not in layers:
         raise DecodeError("No surface terrain")
-    return layers[0], layers.get(1)
+    if not plane:
+        return layers[0], layers.get(1)
+    if plane not in layers:
+        return None, None
+    # Upper levels store heights relative to each lower plane.
+    return [
+        (
+            flags,
+            height
+            + sum(max(0, grid[index][1] - 1) for level, grid in layers.items() if level < plane),
+        )
+        for index, (flags, height) in enumerate(layers[plane])
+    ], None
 
 
 def _locations(data):
@@ -133,7 +145,10 @@ def _footprint(data):
 class SurfaceMap:
     """Load only map squares visited by the search, from the local read-only cache."""
 
-    def __init__(self):
+    def __init__(self, plane=0):
+        if plane not in range(4):
+            raise ValueError("Invalid map plane")
+        self.plane = plane
         self.maps = Archive(MAP_ARCHIVE)
         self.objects = Archive(OBJECT_ARCHIVE)
         self.squares = set()
@@ -160,7 +175,10 @@ class SurfaceMap:
             self.squares.add(key)
             return
         group = self.maps.read_group(key)
-        ground, upper = _surface(group[SURFACE_FILE])
+        ground, upper = _surface(group[SURFACE_FILE], self.plane)
+        if ground is None:
+            self.squares.add(key)
+            return
         for x in range(SQUARE):
             for y in range(SQUARE):
                 index = (x + 1) * GRID + y + 1
@@ -180,7 +198,7 @@ class SurfaceMap:
                 self.heights[tile] = total * FINE_HEIGHT_SCALE // 4
         for identifier, x, y, plane, kind, rotation in _locations(group.get(LOCATIONS_FILE, b"\0")):
             tile = (sx * SQUARE + x, sy * SQUARE + y)
-            if plane != int(tile in self.bridges) or 4 <= kind <= 8:
+            if plane != self.plane + int(tile in self.bridges) or 4 <= kind <= 8:
                 continue
             shape = self.footprint(identifier)
             if shape is None:

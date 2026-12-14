@@ -61,6 +61,17 @@ int32_t rs3_snapshot_info(const rs3_snapshot *snapshot, rs3_info *out, uint32_t 
     return copy_record(&snapshot->info, sizeof *out, out, out_size);
 }
 
+int32_t rs3_snapshot_pointer_object(const rs3_snapshot *snapshot, rs3_position *tile,
+                                    uint32_t tile_size)
+{
+    if (!snapshot || !tile || tile_size < sizeof *tile)
+    {
+        return -1;
+    }
+    *tile = snapshot->pointer_object_tile;
+    return tile->valid && snapshot->pointer_walk.valid ? snapshot->pointer_object_id : -1;
+}
+
 int32_t rs3_snapshot_pointer_walk(const rs3_snapshot *snapshot, rs3_pointer_walk *out,
                                   uint32_t out_size)
 {
@@ -136,6 +147,11 @@ int32_t rs3_snapshot_lodestone_unlocks(const rs3_snapshot *snapshot)
         return -1;
     }
     return snapshot->lodestone_unlocks;
+}
+
+uint32_t rs3_snapshot_lodestone_known(const rs3_snapshot *snapshot)
+{
+    return rs3_snapshot_lodestone_unlocks(snapshot) < 0 ? 0 : snapshot->lodestone_known;
 }
 
 int32_t rs3_snapshot_lodestone_open(const rs3_snapshot *snapshot)
