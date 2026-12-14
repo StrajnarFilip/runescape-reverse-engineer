@@ -522,8 +522,79 @@ static void december_fishing_requires_exact_attached_message(void)
     fixture_destroy(sample);
 }
 
+static void december_tutorial_checks_prompt_and_label(void)
+{
+    static const char message[] =
+        "This tutorial will show you basic controls, and how to get started in the world.<br>"
+        "If you are new to RuneScape, we recommend you complete it.<br><br>"
+        "Are you sure you want to skip it?";
+    static const char reward[] = "You have completed Learning the Ropes!";
+    const uint32_t bank_key = (1477u << 16) | 728u;
+    const uint32_t prompt_key = (1477u << 16) | 781u;
+    const uint32_t reward_key = (1477u << 16) | 772u;
+    const uint64_t body = UI_HEADING + 0x200;
+    const uint64_t text_class = FIXTURE_MODULE_BASE + 0x1510c28;
+    fixture *sample = december_bank_fixture();
+    rs3_snapshot *snapshot = sample->snapshot;
+    assert(rs3_snapshot_tutorial_dialog(NULL) == -1);
+    assert(rs3_snapshot_tutorial_dialog(snapshot) == RS3_TUTORIAL_NONE);
+    fixture_put_u64(sample, UI_BUCKETS + (bank_key % 3) * 8, 0);
+    fixture_put_u64(sample, UI_BUCKETS + (prompt_key % 3) * 8, UI_NODE);
+    fixture_put_u32(sample, UI_NODE, prompt_key);
+    fixture_put_u32(sample, UI_VALUE + 12, 847);
+    fixture_add_block(sample, UI_COMPONENTS, 27 * 24);
+    fixture_add_block(sample, UI_HEADING, 0x400);
+    fixture_add_block(sample, UI_TEXT_HEAP, sizeof message);
+    fixture_put_u64(sample, UI_CACHE + 847 * 16 + 8, UI_RECORDS + 0x200);
+    fixture_put_u32(sample, UI_RECORDS + 0x200, 847);
+    fixture_put_u64(sample, UI_RECORDS + 0x208, UI_COMPONENTS);
+    fixture_put_u64(sample, UI_RECORDS + 0x210, UI_COMPONENTS + 27 * 24);
+    fixture_put_u64(sample, UI_COMPONENTS + 26 * 24 + 16, UI_HEADING);
+    fixture_put_u64(sample, UI_HEADING, text_class);
+    fixture_put_u32(sample, UI_HEADING + 0x18, 26u << 16 | 847u);
+    fixture_put_u64(sample, UI_COMPONENTS + 8 * 24 + 16, body);
+    fixture_put_u64(sample, body, text_class);
+    fixture_put_u32(sample, body + 0x18, 8u << 16 | 847u);
+    fixture_put_u64(sample, body + 0x190, UI_TEXT_HEAP);
+    fixture_put_u64(sample, body + 0x198, sizeof message - 1);
+    fixture_put_u64(sample, body + 0x1a0, 0x8000000000000000ull | (sizeof message - 1));
+    memcpy(fixture_bytes(sample, UI_TEXT_HEAP, sizeof message), message, sizeof message);
+    set_heading(sample, "No");
+    interface_stage(sample->context, snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(rs3_snapshot_tutorial_dialog(snapshot) == -1);
+    set_heading(sample, "Yes");
+    interface_stage(sample->context, snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(rs3_snapshot_tutorial_dialog(snapshot) == RS3_TUTORIAL_CONFIRM);
+    fixture_mutate_on_read(sample, UI_TEXT_HEAP, 2, UI_TEXT_HEAP, 0x41414141);
+    interface_stage(sample->context, snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(rs3_snapshot_tutorial_dialog(snapshot) == -1);
+    fixture_clear_mutation(sample);
+    interface_stage(sample->context, snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(rs3_snapshot_tutorial_dialog(snapshot) == -1);
+
+    fixture_put_u64(sample, UI_BUCKETS + (prompt_key % 3) * 8, 0);
+    fixture_put_u64(sample, UI_BUCKETS + (reward_key % 3) * 8, UI_NODE);
+    fixture_put_u32(sample, UI_NODE, reward_key);
+    fixture_put_u32(sample, UI_VALUE + 12, 1244);
+    fixture_put_u64(sample, UI_CACHE + 1244 * 16 + 8, UI_RECORDS + 0x200);
+    fixture_put_u32(sample, UI_RECORDS + 0x200, 1244);
+    fixture_put_u64(sample, UI_COMPONENTS + 25 * 24 + 16, body);
+    fixture_put_u32(sample, body + 0x18, 25u << 16 | 1244u);
+    fixture_put_u64(sample, body + 0x198, sizeof reward - 1);
+    memcpy(fixture_bytes(sample, UI_TEXT_HEAP, sizeof reward), reward, sizeof reward);
+    interface_stage(sample->context, snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(rs3_snapshot_tutorial_dialog(snapshot) == RS3_TUTORIAL_REWARD);
+    fixture_put_u32(sample, UI_NODE, reward_key + 3);
+    interface_stage(sample->context, snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(rs3_snapshot_tutorial_dialog(snapshot) == -1);
+    interface_clear(snapshot);
+    assert(rs3_snapshot_tutorial_dialog(snapshot) == -1);
+    fixture_destroy(sample);
+}
+
 int main(void)
 {
+    RUN_TEST(december_tutorial_checks_prompt_and_label);
     RUN_TEST(december_fishing_requires_exact_attached_message);
     RUN_TEST(december_bank_checks_its_own_layout);
     RUN_TEST(four_curse_bindings);

@@ -72,6 +72,16 @@ int32_t rs3_snapshot_pointer_object(const rs3_snapshot *snapshot, rs3_position *
     return tile->valid && snapshot->pointer_walk.valid ? snapshot->pointer_object_id : -1;
 }
 
+int32_t rs3_snapshot_pointer_component(const rs3_snapshot *snapshot, int32_t *child)
+{
+    if (!snapshot || !child || !snapshot->pointer_walk.valid || snapshot->pointer_component <= 0)
+    {
+        return -1;
+    }
+    *child = snapshot->pointer_child;
+    return snapshot->pointer_component;
+}
+
 int32_t rs3_snapshot_pointer_walk(const rs3_snapshot *snapshot, rs3_pointer_walk *out,
                                   uint32_t out_size)
 {
@@ -172,6 +182,16 @@ int32_t rs3_snapshot_fishing_full_message(const rs3_snapshot *snapshot)
         return -1;
     }
     return snapshot->fishing_full_message;
+}
+
+int32_t rs3_snapshot_tutorial_dialog(const rs3_snapshot *snapshot)
+{
+    if (snapshot == NULL ||
+        (snapshot->info.status != RS3_AVAILABLE && snapshot->info.status != RS3_PARTIAL))
+    {
+        return -1;
+    }
+    return snapshot->tutorial_dialog;
 }
 
 int32_t rs3_snapshot_divination_base_level(const rs3_snapshot *snapshot)

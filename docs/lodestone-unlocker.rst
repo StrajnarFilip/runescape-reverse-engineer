@@ -26,6 +26,37 @@ is missing. CLI modes never load the picker or download artwork.
   and leave the player there. It does not accept a PvP warning or fight
   aggressive NPCs.
 
+Starting a fresh character
+--------------------------
+
+Build the updated Release DLL, log in on the English Compatibility Mode client
+and leave the starting room visible with the Tutorial Island panel at bottom
+right. The tutorial entry point runs without the picker.
+
+.. code-block:: powershell
+
+   python tutorial.py --check
+   python tutorial.py
+   python tutorial.py --pid 1234 --duration 1500
+
+The first command reads the current state without input. A normal run selects
+Settings, Skip Tutorial and Yes. **This skips the tutorial on this character.**
+The reader checks the hovered control and the exact English confirmation before
+clicking Yes. It then waits for the Lumbridge landing, activation flag and
+Learning the Ropes reward. It dismisses that reward and adjusts the close-up
+camera for a wider overhead view. Keep the game visible and the mouse free.
+Hold F12 to stop, including during loading and cutscenes.
+
+The script uses the same quest-free defaults, world filter and activation checks
+as the CLI below. On a mainland character it resumes missing destinations. It
+can dismiss the first minimap and world map tips on the default layout. A
+different layout or language can prevent it from finding those controls.
+The time limit covers both stages. The default has no overall limit.
+
+Wilderness Crater comes last. After the trip the tutorial script attempts to
+teleport back to Lumbridge. Combat, warnings or interrupted input can prevent
+the return. The script does not confirm PvP prompts.
+
 Command line
 ------------
 
@@ -82,6 +113,9 @@ must match the primary action, expected ID, footprint and player plane.
 The unlocker prefers paths without wall crossings. Within six tiles of the
 lodestone centre it waits for the camera to settle before aiming. It checks
 different heights over the same tile before trying an adjacent tile.
+Approaching Al Kharid from the north, it moves within three tiles to clear
+the nearby shop roof. From Falador, characters missing both Taverley and
+Burthorpe use the northern gate to avoid the southern crumbling wall.
 After clicking Activate, the unlocker waits 10 seconds for the cutscene
 before checking the activation flag, even if the flag changes immediately.
 F12 still stops the run during the wait. Only an observed activation counts
@@ -118,3 +152,14 @@ succeeded. A retry from the Edgeville landing succeeded after the player
 stepped off the stone. The test character took damage en route. The camera
 settling, landing wait and Cancel retry were tested offline after these
 observations. The mountain caves and world hopping remain unverified.
+
+On 14 December 2026 a fresh character on World 81 completed the skip and
+received Lumbridge automatically. The supervised test used several restarts
+while correcting the reward, camera, map tips and travel routes. Reginald
+was present in both scenes. The mainland activation flag distinguished them.
+Both map tips were dismissed using the Continue action on component 955:17.
+The northern gate was passable without opening it. The closed-gate interaction
+still needs live verification. The character took damage en route to Wilderness
+Crater and returned to Lumbridge by teleport. Both check commands reported
+zero remaining defaults. The single uninterrupted sequence is covered by a
+simulated test.

@@ -84,6 +84,7 @@ static void copy_frame(rs3_snapshot *destination, const rs3_snapshot *source)
     destination->lodestone_known = source->lodestone_known;
     destination->lodestone_open = source->lodestone_open;
     destination->fishing_full_message = source->fishing_full_message;
+    destination->tutorial_dialog = source->tutorial_dialog;
     destination->interface_info = source->interface_info;
     memcpy(destination->interfaces, source->interfaces,
            source->interface_info.interface_count * sizeof(rs3_interface_observation));
@@ -103,6 +104,8 @@ static void copy_frame(rs3_snapshot *destination, const rs3_snapshot *source)
     destination->pointer_walk = source->pointer_walk;
     destination->pointer_object_tile = source->pointer_object_tile;
     destination->pointer_object_id = source->pointer_object_id;
+    destination->pointer_component = source->pointer_component;
+    destination->pointer_child = source->pointer_child;
     destination->telos_cleanse = source->telos_cleanse;
     destination->encounter_tick_owner = source->encounter_tick_owner;
     destination->encounter_tick_world_state = source->encounter_tick_world_state;

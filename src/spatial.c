@@ -47,6 +47,11 @@
 #define MENU_WALK_ACTION           23
 #define MENU_OBJECT_PRIMARY        2
 #define DECEMBER_OBJECT_ACTION_RVA 0x16c7dc0u
+#define MENU_BUTTON_ACTION           57
+#define MENU_FIRST_OPTION            1
+#define DECEMBER_BUTTON_ACTION_RVA   0x16c8d10u
+#define MENU_CONTINUE_ACTION         30
+#define DECEMBER_CONTINUE_ACTION_RVA 0x16c8c20u
 #define MENU_MAX_ENTRIES           512u
 
 _Static_assert(sizeof(rs3_actor_spatial) == 88, "ABI spatial actor");
@@ -428,7 +433,11 @@ static void stage_pointer_walk(rs3_context *context, uint64_t world_state,
     int walk = action == module + profile->walk_action_rva && action_id == MENU_WALK_ACTION;
     int object = profile == &profile_6b17ed95 && action == module + DECEMBER_OBJECT_ACTION_RVA &&
                  action_id == MENU_OBJECT_PRIMARY;
-    if (((walk || object) &&
+    int button = profile == &profile_6b17ed95 && action == module + DECEMBER_BUTTON_ACTION_RVA &&
+                 action_id == MENU_BUTTON_ACTION;
+    int dialog = profile == &profile_6b17ed95 && action == module + DECEMBER_CONTINUE_ACTION_RVA &&
+                 action_id == MENU_CONTINUE_ACTION;
+    if (((walk || object || button || dialog) &&
          !memory_read(context, entry + MENU_ENTRY_DATA_OFFSET, &ground, sizeof ground)) ||
         !memory_read_pointer(context, entries[1] - sizeof(uint64_t), &entry_after) ||
         entry_after != entry ||
@@ -444,6 +453,17 @@ static void stage_pointer_walk(rs3_context *context, uint64_t world_state,
     out->menu_cycle = cycle;
     out->action = action_id;
     out->valid = 1;
+    if (button || dialog)
+    {
+        /* Interface entries use the same three words as option, child and packed widget. */
+        int option = dialog ? 0 : MENU_FIRST_OPTION;
+        if (ground.object_id_or_minimap == option && ground.x >= -1 && ground.y > 0)
+        {
+            snapshot->pointer_child = ground.x;
+            snapshot->pointer_component = ground.y;
+        }
+        return;
+    }
     /* Scene actions supply X/Y on the current player's plane. */
     if (player->tile.valid && (player->valid_mask & RS3_SPATIAL_SAME_WORLD) && ground.x >= 0 &&
         ground.x < MAX_TILE_COORDINATE && ground.y >= 0 && ground.y < MAX_TILE_COORDINATE)
@@ -467,6 +487,7 @@ void spatial_stage(rs3_context *context, rs3_snapshot *snapshot, uint64_t world_
     memset(info, 0, sizeof *info);
     memset(&snapshot->pointer_walk, 0, sizeof snapshot->pointer_walk);
     snapshot->pointer_object_tile = (rs3_position){0};
+    snapshot->pointer_component = -1;
     info->status = RS3_UNAVAILABLE;
     info->reason = RS3_UNSUPPORTED_CLIENT;
     info->player.tile_reason = RS3_UNSUPPORTED_CLIENT;

@@ -110,6 +110,14 @@ class Reason(IntEnum):
     UNMAPPED_TIMER = 12
 
 
+class TutorialDialog(IntEnum):
+    """Verified English Tutorial Island dialogs."""
+
+    NONE = 0
+    CONFIRM = 1
+    REWARD = 2
+
+
 class Lodestone(IntFlag):
     """Activation bits exposed by enum rs3_lodestone."""
 
@@ -929,6 +937,7 @@ def _function_prototypes():
         "snapshot_spatial": (i32, [handle, ctypes.POINTER(SpatialInfo), u32]),
         "snapshot_pointer_walk": (i32, [handle, ctypes.POINTER(PointerWalk), u32]),
         "snapshot_pointer_object": (i32, [handle, ctypes.POINTER(Position), u32]),
+        "snapshot_pointer_component": (i32, [handle, ctypes.POINTER(i32)]),
         "snapshot_npc_spatial": (
             i32,
             [handle, ctypes.POINTER(ActorSpatial), u32, ctypes.POINTER(u32)],
@@ -977,6 +986,7 @@ def _function_prototypes():
         "snapshot_lodestone_known": (u32, [handle]),
         "snapshot_lodestone_open": (i32, [handle]),
         "snapshot_fishing_full_message": (i32, [handle]),
+        "snapshot_tutorial_dialog": (i32, [handle]),
         "snapshot_position": (i32, [handle, ctypes.POINTER(Position), u32]),
         "effects_sizeof": (u32, [u32]),
         "snapshot_effects_info": (i32, [handle, ctypes.POINTER(EffectsInfo), u32]),
@@ -1115,6 +1125,7 @@ class Reader:
         self.lodestone_known = Lodestone(0)
         self.lodestone_open = None
         self.fishing_full_message = None
+        self.tutorial_dialog = None
         self.position = Position()
         self.combat = CombatState()
         self.auto_retaliate = None
@@ -1122,6 +1133,7 @@ class Reader:
         self.pointer_walk = PointerWalk()
         self.pointer_object_tile = Position()
         self.pointer_object_id = -1
+        self.pointer_component = None
         self.npc_spatial = (ActorSpatial * MAX_NPCS)()
         self.npcs = (NPC * MAX_NPCS)()
         self.npc_animations = (NPCAnimation * MAX_NPCS)()
@@ -1210,6 +1222,8 @@ class Reader:
         self.lodestone_open = bool(network) if network >= 0 else None
         message = library.rs3_snapshot_fishing_full_message(snapshot)
         self.fishing_full_message = bool(message) if message >= 0 else None
+        dialog = library.rs3_snapshot_tutorial_dialog(snapshot)
+        self.tutorial_dialog = TutorialDialog(dialog) if dialog >= 0 else None
         copy_record(library.rs3_snapshot_position, self.position)
         copy_record(library.rs3_snapshot_combat, self.combat)
         retaliate = ctypes.c_int32()
@@ -1219,6 +1233,11 @@ class Reader:
         copy_record(library.rs3_snapshot_pointer_walk, self.pointer_walk)
         self.pointer_object_id = library.rs3_snapshot_pointer_object(
             snapshot, self.pointer_object_tile, ctypes.sizeof(Position)
+        )
+        child = ctypes.c_int32()
+        packed = library.rs3_snapshot_pointer_component(snapshot, ctypes.byref(child))
+        self.pointer_component = (
+            (packed >> 16, packed & 0xFFFF, child.value) if packed > 0 else None
         )
         copy_array(library.rs3_snapshot_npc_spatial, self.npc_spatial)
         copy_array(library.rs3_snapshot_npcs, self.npcs)

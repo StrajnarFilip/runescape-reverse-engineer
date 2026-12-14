@@ -55,6 +55,13 @@ _Static_assert(offsetof(rs3_action_bar_slot, raw_packed) == 72, "ABI action bar 
 #define DECEMBER_MESSAGE_PARENT     796u
 #define DECEMBER_MESSAGE_INTERFACE  1186u
 #define DECEMBER_MESSAGE_COMPONENT  3u
+#define DECEMBER_CONFIRM_PARENT     781u
+#define DECEMBER_CONFIRM_INTERFACE  847u
+#define DECEMBER_CONFIRM_BODY       8u
+#define DECEMBER_CONFIRM_YES        26u
+#define DECEMBER_REWARD_PARENT      772u
+#define DECEMBER_REWARD_INTERFACE   1244u
+#define DECEMBER_REWARD_TITLE       25u
 #define DECEMBER_TEXT_VTABLE_RVA    0x1510c28u
 #define UI_ENRAGE_INTERFACE         720u
 #define UI_ENRAGE_PARENT_COMPONENT  748u
@@ -63,10 +70,15 @@ _Static_assert(offsetof(rs3_action_bar_slot, raw_packed) == 72, "ABI action bar 
 #define UI_TEXT_OFFSET              0x190u
 #define UI_COMPONENT_ID_OFFSET      0x18u
 #define UI_HEADING_MAX_BYTES        64u
+#define UI_TEXT_MAX_BYTES           192u
 #define UI_MAX_COMPONENTS           4096u
 
 static const char enrage_heading[] = "Choose initial enrage.";
 static const char fishing_full_message[] = "You can't carry any more fish.";
+static const char skip_tutorial_message[] =
+    "This tutorial will show you basic controls, and how to get started in the world.<br>"
+    "If you are new to RuneScape, we recommend you complete it.<br><br>"
+    "Are you sure you want to skip it?";
 
 typedef struct ui_code_guard
 {
@@ -183,14 +195,17 @@ static int ui_text_matches(rs3_context *context, const unsigned char *cache_head
     {
         return -1;
     }
-    unsigned char text[UI_HEADING_MAX_BYTES + 1];
+    unsigned char text[UI_TEXT_MAX_BYTES + 1];
     uint64_t length;
     int heap = (text_header[23] & 128) != 0;
     if (heap)
     {
         length = decode_u64(text_header + 8);
-        if (length > UI_HEADING_MAX_BYTES ||
-            !memory_read(context, decode_u64(text_header), text, (size_t)length))
+        size_t limit =
+            interface_id == DECEMBER_CONFIRM_INTERFACE && component_id == DECEMBER_CONFIRM_BODY
+                ? UI_TEXT_MAX_BYTES
+                : UI_HEADING_MAX_BYTES;
+        if (length > limit || !memory_read(context, decode_u64(text_header), text, (size_t)length))
         {
             return -1;
         }
@@ -205,7 +220,7 @@ static int ui_text_matches(rs3_context *context, const unsigned char *cache_head
         memcpy(text, text_header, (size_t)length);
     }
     unsigned char after[32];
-    unsigned char text_after[UI_HEADING_MAX_BYTES + 1];
+    unsigned char text_after[UI_TEXT_MAX_BYTES + 1];
     if (!memory_read(context, object + UI_TEXT_OFFSET, after, sizeof text_header) ||
         memcmp(after, text_header, sizeof text_header) != 0 ||
         (heap && (!memory_read(context, decode_u64(text_header), text_after, (size_t)length) ||
@@ -303,6 +318,9 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
     int other_lodestone_parent = 0;
     int message_attached = 0;
     int unexpected_message = 0;
+    int confirmation_attached = 0;
+    int unexpected_confirmation = 0;
+    int reward_attached = 0;
     int enrage_attached = 0;
     int other_enrage_parent = 0;
     for (uint64_t bucket_index = 0; bucket_index < bucket_count; bucket_index++)
@@ -378,6 +396,20 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
             {
                 unexpected_message = 1;
             }
+            if (december && key == (UI_DESKTOP_ROOT << 16 | DECEMBER_CONFIRM_PARENT))
+            {
+                confirmation_attached = child == (int32_t)DECEMBER_CONFIRM_INTERFACE;
+                unexpected_confirmation |= !confirmation_attached;
+            }
+            else if (december && child == (int32_t)DECEMBER_CONFIRM_INTERFACE)
+            {
+                unexpected_confirmation = 1;
+            }
+            if (december && child == (int32_t)DECEMBER_REWARD_INTERFACE)
+            {
+                reward_attached = 1;
+                unexpected_confirmation |= key != (UI_DESKTOP_ROOT << 16 | DECEMBER_REWARD_PARENT);
+            }
             if (child == (int32_t)UI_ENRAGE_INTERFACE)
             {
                 if (key == (UI_DESKTOP_ROOT << 16 | UI_ENRAGE_PARENT_COMPONENT))
@@ -398,6 +430,27 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
         (enrage_attached && !ui_cache_has_id(context, cache_header, UI_ENRAGE_INTERFACE)))
     {
         return;
+    }
+    /* This dialog is shared with unrelated prompts. Check both the body and the Yes label. */
+    int tutorial_dialog = RS3_TUTORIAL_NONE;
+    if (confirmation_attached)
+    {
+        int matches = ui_cache_has_id(context, cache_header, DECEMBER_CONFIRM_INTERFACE) &&
+                      ui_text_matches(context, cache_header, DECEMBER_CONFIRM_INTERFACE,
+                                      DECEMBER_CONFIRM_BODY, DECEMBER_TEXT_VTABLE_RVA,
+                                      skip_tutorial_message) == 1 &&
+                      ui_text_matches(context, cache_header, DECEMBER_CONFIRM_INTERFACE,
+                                      DECEMBER_CONFIRM_YES, DECEMBER_TEXT_VTABLE_RVA, "Yes") == 1;
+        tutorial_dialog = matches ? RS3_TUTORIAL_CONFIRM : -1;
+    }
+    if (reward_attached)
+    {
+        int matches = !confirmation_attached &&
+                      ui_cache_has_id(context, cache_header, DECEMBER_REWARD_INTERFACE) &&
+                      ui_text_matches(context, cache_header, DECEMBER_REWARD_INTERFACE,
+                                      DECEMBER_REWARD_TITLE, DECEMBER_TEXT_VTABLE_RVA,
+                                      "You have completed Learning the Ropes!") == 1;
+        tutorial_dialog = matches ? RS3_TUTORIAL_REWARD : -1;
     }
     int fish_message = 0;
     if (unexpected_message)
@@ -462,6 +515,7 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
     if (december)
     {
         snapshot->fishing_full_message = fish_message;
+        snapshot->tutorial_dialog = unexpected_confirmation ? -1 : tutorial_dialog;
     }
     if (december && !other_lodestone_parent)
     {
@@ -650,6 +704,7 @@ void interface_clear(rs3_snapshot *snapshot)
 {
     snapshot->lodestone_open = -1;
     snapshot->fishing_full_message = -1;
+    snapshot->tutorial_dialog = -1;
     memset(&snapshot->interface_info, 0, sizeof snapshot->interface_info);
     memset(snapshot->interfaces, 0, sizeof snapshot->interfaces);
     memset(snapshot->action_bar, 0, sizeof snapshot->action_bar);

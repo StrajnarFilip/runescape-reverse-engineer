@@ -35,6 +35,7 @@ PRIMARY_OBJECT = 2
 MENU_CANCEL = 1006
 APPROACH_RADIUS = 4
 LODESTONE_RADIUS = 6
+AL_KHARID_NORTH_RADIUS = 3
 HOVER_OFFSETS = (240, 450, 90, 660, 840)
 ACTION_TIMEOUT = 12.0
 ACTIVATION_CUTSCENE_SECONDS = 10.0
@@ -67,6 +68,11 @@ WALL_NORTH = 3523
 WILDERNESS_X = range(3000, 3401)
 WILDERNESS_Y = range(WALL_NORTH, 3971)
 WALL_APPROACH = (3073, 3519)
+TAVERLEY_GATE_EAST = (2945, 3439)
+TAVERLEY_GATE_WEST = (2940, 3439)
+GATE_OPEN_SECONDS = 2.4
+FALADOR_WALL_EAST = 2936
+TAVERLEY_REGION = Flag.TAVERLEY | Flag.BURTHORPE
 SUMMIT_RADIUS = 45
 EXIT_RADIUS = 12
 MOUNTAIN_EXIT = (2826, 3480)
@@ -105,6 +111,7 @@ class Target:
 EAST_CAVE = Target((2850, 3502), (104423,), 2, 8)
 SUMMIT_CAVE = Target((2825, 3496), (104423,), 2, 8)
 WALL = Target((3072, 3521), (65084,), 3, 2)
+TAVERLEY_GATE = Target((2943, 3439), (28690, 28691), 1, 2)
 
 
 def options(position, plane, goal, active, members):
@@ -376,6 +383,15 @@ class UnlockGame(TravelGame):
         )
         self.mountain_failed = False
 
+    def _taverley_gate(self):
+        """Cross the north gate without relying on the crumbling wall near southern Falador."""
+        self._approach(TAVERLEY_GATE_EAST, 1, via_flags={Flag.FALADOR})
+        # If another player already opened the gate, only a ground click is needed.
+        if self._try_target(TAVERLEY_GATE, lambda: True):
+            print("Opening the Taverley gate", flush=True)
+            self.pause(GATE_OPEN_SECONDS)
+        self.walk(TAVERLEY_GATE_WEST, 1)
+
     def _wilderness(self):
         here = self.refresh()
         beyond_wall = here[0] in WILDERNESS_X and here[1] in WILDERNESS_Y
@@ -405,6 +421,14 @@ class UnlockGame(TravelGame):
             self.close_network()
         if stone.flag == WILDERNESS:
             self._wilderness()
+        elif (
+            stone.flag & TAVERLEY_REGION
+            and not self.reader.lodestone_unlocks & TAVERLEY_REGION
+            and self.reader.lodestone_unlocks & Flag.FALADOR
+            and self.reader.position.x >= FALADOR_WALL_EAST
+        ):
+            self._taverley_gate()
+            self.walk(stone.center, LODESTONE_RADIUS)
         else:
             plane = stone.plane
             if plane == 1:
@@ -428,6 +452,12 @@ class UnlockGame(TravelGame):
                     raise
                 self._mountain()
                 self._approach(stone.center, LODESTONE_RADIUS)
+            # The route from Lumbridge can stop behind a shop roof north of Al Kharid.
+            if (
+                stone.flag == Flag.AL_KHARID
+                and self.reader.position.y > stone.center[1] + AL_KHARID_NORTH_RADIUS
+            ):
+                self.walk(stone.center, AL_KHARID_NORTH_RADIUS)
 
         def active():
             if not self.reader.lodestone_known & stone.flag:

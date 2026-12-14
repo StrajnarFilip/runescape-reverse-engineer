@@ -13,7 +13,15 @@ from unittest.mock import Mock, patch
 from rs3_reader import native
 from rs3_reader.gathering import REQUIRED_POSE, BlockedError, PointerMovedError, StopRequestedError
 from rs3_reader.gathering_path import GRID, _surface
-from rs3_reader.lodestone_travel import PRIMARY_OBJECT, WALL, Target, UnlockGame, options
+from rs3_reader.lodestone_travel import (
+    PRIMARY_OBJECT,
+    TAVERLEY_GATE,
+    TAVERLEY_GATE_WEST,
+    WALL,
+    Target,
+    UnlockGame,
+    options,
+)
 from rs3_reader.lodestone_unlocker import Account, execute, main
 from rs3_reader.lodestone_world import FREE, MEMBERS, World, detect_world, world_number
 from rs3_reader.lodestones import BY_FLAG, DEFAULTS, STONES, Flag, eligible, select
@@ -183,6 +191,26 @@ class UnlockTests(unittest.TestCase):
         self.assertEqual(self.game._approach.call_args.args[1], 6)
         self.game._hover.assert_called_once()
         self.game._click.assert_called_once()
+
+    def test_northern_al_kharid_approach_clears_the_shop_roof(self):
+        stone = BY_FLAG[Flag.AL_KHARID]
+        self.reader.position = native.Position(1, 3292, 3191, 0)
+        self.game.walk = Mock()
+        self.game._interact = Mock()
+        self.game.activate(stone)
+        self.game.walk.assert_called_once_with(stone.center, 3)
+        self.game._interact.assert_called_once()
+
+    def test_fresh_character_crosses_north_gate_before_approaching_taverley(self):
+        self.reader.lodestone_unlocks = Flag.FALADOR
+        self.game._try_target = Mock(return_value=True)
+        self.game.walk = Mock()
+        self.game._interact = Mock()
+        self.game.activate(BY_FLAG[Flag.TAVERLEY])
+        self.assertEqual(self.game._try_target.call_args.args[0], TAVERLEY_GATE)
+        self.assertEqual(self.game.walk.call_args_list[0].args, (TAVERLEY_GATE_WEST, 1))
+        self.assertEqual(self.game.walk.call_args.args[0], BY_FLAG[Flag.TAVERLEY].center)
+        self.game._interact.assert_called_once()
 
     def test_taverley_avoids_falador_gate_when_burthorpe_is_available(self):
         gate = (2943, 3439), (2942, 3439)

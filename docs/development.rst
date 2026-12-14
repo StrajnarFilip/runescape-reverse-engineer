@@ -35,6 +35,8 @@ The `lodestone unlocker <lodestone-unlocker.rst>`_ shares the same travel code.
 ``lodestones`` holds map placements and selection rules, ``lodestone_world`` checks the
 client's world and ``lodestone_travel`` verifies object hovers and activation.
 ``lodestone_unlocker`` serves both the headless CLI and ``lodestone_picker`` Tk UI.
+``tutorial`` verifies the fresh-character dialogs and hands off to the same
+``UnlockGame`` travel and activation code in the pinned client.
 
 The `PVME melee Telos runner <pvme-telos-runner.rst>`_ documents
 ``rs3_reader.pvme_telos`` and ``rs3_reader.rotation_keys``: an editable guide

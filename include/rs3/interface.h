@@ -120,6 +120,15 @@ RS3_API uint32_t rs3_interface_sizeof(uint32_t structure);
 RS3_API int32_t rs3_snapshot_lodestone_open(const rs3_snapshot *snapshot);
 /** 1 for the exact full-fish message, 0 when detached, -1 for other or unknown dialogs. */
 RS3_API int32_t rs3_snapshot_fishing_full_message(const rs3_snapshot *snapshot);
+/** English tutorial dialogs recognized on the December profile. */
+enum rs3_tutorial_dialog
+{
+    RS3_TUTORIAL_NONE = 0,
+    RS3_TUTORIAL_CONFIRM = 1,
+    RS3_TUTORIAL_REWARD = 2
+};
+/** Returns the tutorial dialog or -1 if unknown or unrelated. */
+RS3_API int32_t rs3_snapshot_tutorial_dialog(const rs3_snapshot *snapshot);
 RS3_API int32_t rs3_snapshot_interface_info(const rs3_snapshot *snapshot, rs3_interface_info *out,
                                             uint32_t out_size);
 /** Copy required-interface observations; unknown entries do not mean closed. */

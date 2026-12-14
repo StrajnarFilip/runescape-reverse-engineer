@@ -410,7 +410,44 @@ static void pointer_payload_for(const client_profile *profile)
     assert(rs3_snapshot_pointer_walk(test_fixture->snapshot, &walk, sizeof walk) == RS3_OK);
     assert(walk.valid && walk.action == 23 && !walk.tile.valid);
 
+    /* A component ID alone cannot authorize an arbitrary button or the other action type. */
+    const uint64_t button = FIXTURE_MODULE_BASE + 0x16c8d10;
+    const uint64_t dialog = FIXTURE_MODULE_BASE + 0x16c8c20;
+    const int32_t gear = 1431 << 16;
+    const int32_t yes = (847 << 16) | 22;
+    int32_t child = 0;
+    assert(rs3_snapshot_pointer_component(NULL, &child) == -1);
+    assert(rs3_snapshot_pointer_component(test_fixture->snapshot, &child) == -1);
+    fixture_add_block(test_fixture, button + 0x40, sizeof(uint32_t));
+    fixture_add_block(test_fixture, dialog + 0x40, sizeof(uint32_t));
+    fixture_put_u32(test_fixture, button + 0x40, 57);
+    fixture_put_u32(test_fixture, dialog + 0x40, 30);
+    fixture_put_u64(test_fixture, entry + 0x38, button);
+    fixture_put_u32(test_fixture, entry + data_offset + 4, 5);
+    fixture_put_u32(test_fixture, entry + data_offset + 8, gear);
+    spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
+    assert(rs3_snapshot_pointer_component(test_fixture->snapshot, NULL) == -1);
+    assert(rs3_snapshot_pointer_component(test_fixture->snapshot, &child) ==
+           (profile == &profile_6b17ed95 ? gear : -1));
+    assert(profile != &profile_6b17ed95 || child == 5);
+    fixture_put_u64(test_fixture, entry + 0x38, dialog);
+    spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
+    assert(rs3_snapshot_pointer_component(test_fixture->snapshot, &child) == -1);
     fixture_put_u32(test_fixture, entry + data_offset, 0);
+    fixture_put_u32(test_fixture, entry + data_offset + 4, UINT32_MAX);
+    fixture_put_u32(test_fixture, entry + data_offset + 8, yes);
+    spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
+    assert(rs3_snapshot_pointer_component(test_fixture->snapshot, &child) ==
+           (profile == &profile_6b17ed95 ? yes : -1));
+    assert(profile != &profile_6b17ed95 || child == -1);
+    fixture_put_u32(test_fixture, dialog + 0x40, 57);
+    spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
+    assert(rs3_snapshot_pointer_component(test_fixture->snapshot, &child) == -1);
+
+    fixture_put_u32(test_fixture, entry + data_offset, 0);
+    fixture_put_u64(test_fixture, entry + 0x38, walk_action);
+    fixture_put_u32(test_fixture, entry + data_offset + 4, 3296);
+    fixture_put_u32(test_fixture, entry + data_offset + 8, 3184);
     fixture_put_u64(test_fixture, LOCAL_PLAYER_ACTOR + POSE_WORLD_OFFSET, 0);
     spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
     assert(rs3_snapshot_pointer_walk(test_fixture->snapshot, &walk, sizeof walk) == RS3_OK);

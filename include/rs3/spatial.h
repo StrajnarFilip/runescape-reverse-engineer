@@ -142,6 +142,8 @@ RS3_API int32_t rs3_snapshot_pointer_walk(const rs3_snapshot *snapshot, rs3_poin
 /** Copy the hovered primary scenery action's tile and return its object ID, or -1. */
 RS3_API int32_t rs3_snapshot_pointer_object(const rs3_snapshot *snapshot, rs3_position *tile,
                                             uint32_t tile_size);
+/** Return the primary button's packed interface/component ID or -1. Child -1 means static. */
+RS3_API int32_t rs3_snapshot_pointer_component(const rs3_snapshot *snapshot, int32_t *child);
 /**
  * Pure projection of a tile centre at an explicitly known terrain height, in fine units.
  * Use rs3_hazard_terrain_height for sampled beam tiles.

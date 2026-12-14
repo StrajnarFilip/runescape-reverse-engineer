@@ -69,6 +69,7 @@ struct rs3_snapshot
     uint32_t lodestone_known;      /**< Flags backed by stable observations. */
     int32_t lodestone_open;        /**< -1 when the attachment graph is unavailable. */
     int32_t fishing_full_message;  /**< Exact message 1, detached 0, unknown or other -1. */
+    int32_t tutorial_dialog;       /**< Exact tutorial dialog, -1 if unknown or unrelated. */
     rs3_interface_info interface_info;
     rs3_interface_observation interfaces[RS3_REQUIRED_INTERFACES];
     rs3_action_bar_slot action_bar[RS3_MAX_ACTION_BAR_SLOTS];
@@ -81,6 +82,8 @@ struct rs3_snapshot
     rs3_pointer_walk pointer_walk;
     rs3_position pointer_object_tile;
     int32_t pointer_object_id;
+    int32_t pointer_component;
+    int32_t pointer_child;
     rs3_actor_spatial npc_spatial[RS3_MAX_NPCS];
     rs3_encounter_state encounter;
     rs3_telos_cleanse telos_cleanse;
