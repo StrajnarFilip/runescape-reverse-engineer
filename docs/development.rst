@@ -28,6 +28,8 @@ build instructions, the serial protocol and the foreground game capture tool.
 ``rs3_reader.gathering.ForegroundGame`` for foreground input, camera movement,
 projection and NPC hover checks. ``fishing.py`` and ``divination_live.py``
 choose eligible targets and confirm the skill-specific conditions for a click.
+Both inherit ``gathering_travel.TravelGame``, which uses ``gathering_home`` for
+the minimap Home button and ``gathering_path`` for surface routes.
 
 The `PVME melee Telos runner <pvme-telos-runner.rst>`_ documents
 ``rs3_reader.pvme_telos`` and ``rs3_reader.rotation_keys``: an editable guide

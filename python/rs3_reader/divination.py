@@ -10,17 +10,12 @@ from dataclasses import dataclass
 from functools import partial
 
 from . import native
-from .divination_home import ButtonUnavailableError
 from .divination_live import (
     BANK_LANDING,
-    LANDING_RADIUS,
-    LODESTONES,
     RIFT_INTERACTION_RADIUS,
     Game,
     candidates,
-    require_lodestone,
 )
-from .divination_path import RouteUnavailableError, SurfaceMap
 from .gathering import (
     BlockedError,
     FocusLostError,
@@ -33,6 +28,9 @@ from .gathering import (
     bank_open,
     distance,
 )
+from .gathering_home import ButtonUnavailableError
+from .gathering_path import RouteUnavailableError, SurfaceMap
+from .gathering_travel import LANDING_RADIUS, LODESTONES, require_lodestone, teleport_is_closer
 
 
 @dataclass(frozen=True)
@@ -137,7 +135,7 @@ def needs_teleport(position, site, plane=0):
         if not plane and distance(position, site.rift) <= SITE_RADIUS:
             return False
         raise RuntimeError(f"Travel to {site.name} is not calibrated")
-    return bool(plane or distance(position, site.rift) > distance(site.landing, site.rift))
+    return teleport_is_closer(position, site.rift, site.landing, plane)
 
 
 def approach_colony(game, site):

@@ -131,6 +131,13 @@ static void optional_lodestone_unlocks(void)
     fixture_put_u32(sample, value, 1u << 23);
     assert(fixture_decode(sample));
     assert(rs3_snapshot_lodestone_unlocks(sample->snapshot) == RS3_LODESTONE_ASHDALE);
+    /* Lodestone object variants use VarPlayer 3 bits 5 (Edgeville) and 7 (Lumbridge). */
+    fixture_put_u32(sample, value, 1u << 5);
+    assert(fixture_decode(sample));
+    assert(rs3_snapshot_lodestone_unlocks(sample->snapshot) == RS3_LODESTONE_EDGEVILLE);
+    fixture_put_u32(sample, value, 1u << 7);
+    assert(fixture_decode(sample));
+    assert(rs3_snapshot_lodestone_unlocks(sample->snapshot) == RS3_LODESTONE_LUMBRIDGE);
 
     *fixture_bytes(sample, node + LAYOUT_VARIABLE_NODE_TYPE_OFFSET, 1) = VARIABLE_TYPE_INT64;
     fixture_put_u64(sample, value, UINT64_C(1) << 40);

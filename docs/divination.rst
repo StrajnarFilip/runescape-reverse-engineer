@@ -134,7 +134,7 @@ The native snapshot supplies the player, camera, current NPC poses, inventory,
 interface attachments and pointer action. The script uses standard-library
 Python and the existing DLL. No inference model or remote service is involved.
 
-``divination_path.py`` reads map squares from the installed JS5 archives 5 and 16
+``gathering_path.py`` reads map squares from the installed JS5 archives 5 and 16
 in read-only mode. A* searches the surface, allowing bridges and penalising
 likely obstructions. It selects a visible point ahead on the path, checks the
 game's Walk destination under the pointer, then plans again from the actual
@@ -143,7 +143,7 @@ The static map has incomplete collision information. Closed doors, other
 planes, boats and quest transitions need separate handling. If progress
 stalls the script tries another route before lodestone recovery.
 
-``divination_home.py`` checks the H strokes, violet background and blue rim,
+``gathering_home.py`` checks the H strokes, violet background and blue rim,
 and detects the two rows of bank preset buttons. It uses a transient client
 image in physical pixels only for those controls. Scene clicks use native
 camera projection, including the viewport scale and screen origin. Hover

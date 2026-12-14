@@ -19,21 +19,12 @@ from rs3_reader.divination import (
     training_site,
     travel,
 )
-from rs3_reader.divination_home import home_button, preset_four
 from rs3_reader.divination_live import (
     BANK_LANDING,
     RIFT,
     Game,
     HarvestTarget,
     candidates,
-)
-from rs3_reader.divination_path import (
-    GRID,
-    RouteUnavailableError,
-    SurfaceMap,
-    _locations,
-    _surface,
-    route,
 )
 from rs3_reader.gathering import (
     NPC_PRIMARY,
@@ -44,6 +35,15 @@ from rs3_reader.gathering import (
     PointerMovedError,
     StopRequestedError,
     bank_open,
+)
+from rs3_reader.gathering_home import home_button, preset_four
+from rs3_reader.gathering_path import (
+    GRID,
+    RouteUnavailableError,
+    SurfaceMap,
+    _locations,
+    _surface,
+    route,
 )
 
 SITE = select_site(99)
@@ -82,7 +82,7 @@ class RecoveryTests(unittest.TestCase):
     def setUp(self):
         self.now = 0.0
         clock = SimpleNamespace(monotonic=lambda: self.now, sleep=self.advance)
-        for module in ("divination", "divination_live", "gathering"):
+        for module in ("divination", "divination_live", "gathering", "gathering_travel"):
             replace = patch(f"rs3_reader.{module}.time", clock)
             replace.start()
             self.addCleanup(replace.stop)
@@ -442,7 +442,7 @@ class RecoveryTests(unittest.TestCase):
             return self.refresh()
 
         game.refresh = moving
-        with patch("rs3_reader.divination_live.route", return_value=[(80, 0)]):
+        with patch("rs3_reader.gathering_travel.route", return_value=[(80, 0)]):
             run_step(game, SITE, partial(Game.walk, game, (80, 0), 0))
         self.assertGreater(self.now, 80)
         game.teleport.assert_not_called()
@@ -579,7 +579,7 @@ class RecoveryTests(unittest.TestCase):
     def test_locked_teleport_is_rejected_before_opening_network(self):
         game = self.game
         game.reader.lodestone_unlocks = native.Lodestone.AL_KHARID
-        with patch("rs3_reader.divination_live.find_button") as find:
+        with patch("rs3_reader.gathering_travel.find_button") as find:
             with self.assertRaisesRegex(RuntimeError, "Y is locked"):
                 run_step(game, SITE, partial(Game.teleport, game, "Y", SITE.landing))
         find.assert_not_called()

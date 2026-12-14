@@ -1,30 +1,53 @@
 Fishing trainer
 ================
 
-Stand near the water with the spot visible. Use the English Compatibility Mode
-client, the local JS5 cache and the rebuilt Release DLL. Close unrelated dialogs
-and chat input, then check the current level, spots and fish keys from the
-project folder.
+Use the English Compatibility Mode client, the local JS5 cache and the rebuilt
+Release DLL. Keep the minimap Home button visible. Close unrelated dialogs
+and chat input, then check the route, supplies and fish keys from the project
+folder.
 
 .. code-block:: powershell
 
     python fishing.py --check
     python fishing.py
 
-The second command enables foreground clicks and **drops raw fish, including
+The second command enables travel, foreground clicks and **drops raw fish, including
 matching fish already in the backpack**. Use ``--keep`` to keep catches and
 stop when full. Focus RuneScape and leave the pointer free. **F12 stops**,
 including while paused. Switching away releases held keys and pauses input.
 An action already accepted by the client can continue.
 
-* ``--method auto`` is the default. Use ``--method lure``, ``--method bait``
-  or ``--method net`` to restrict the selection.
+* ``--method auto`` follows the level route by default. Use ``--local`` to fish
+  nearby without changing areas. A specific ``--method lure``, ``--method bait``
+  or ``--method net`` also stays local.
 * ``--no-camera`` keeps the current angle. By default the trainer can use
   the Up and Right arrows when all eligible spots fail the hover checks.
 * ``--pid ID`` selects a client. ``--duration SECONDS`` includes pauses.
-  The trainer also stops after 60 foreground seconds without a fish gain.
+  The trainer stops after 60 foreground seconds without progress. Reaching
+  a landing, getting closer to the bank and catching fish count as progress.
 * With ``PYTHONPATH=python``, ``python -m rs3_reader.fishing`` only inspects.
   Use ``--run`` with the module to enable input.
+
+Training route
+--------------
+
+* **Levels 1–24** use Net at Lumbridge Swamp near (3240, 3146). The trainer
+  uses the Lumbridge lodestone and approaches the bank at (3239, 3146).
+  Shrimps and anchovies need neither bait nor feathers.
+* **Level 25 onward** uses the nearest supplied Lure or Bait spot at
+  Barbarian Village near (3108, 3433). The trainer uses Edgeville and
+  approaches (3107, 3435). Bring feathers or fishing bait before the switch.
+  The trainer skips each method whose supply is missing and stops before
+  river travel if both are missing. It rechecks supplies after hovering.
+
+The route changes during a run. At 25 the trainer finishes eligible drops
+at the shrimp bank before travelling. An account already at the correct
+bank stays there. The trainer walks directly when the lodestone is locked,
+its activation is unknown, or the current surface tile is at least as close.
+Walking uses the same local terrain planner and verified Walk hovers as
+Divination. Blocked routes, closed gates and travel between planes can
+require manual movement. After arrival the trainer checks for live fishing
+spots before casting or dropping anything.
 
 Choosing a spot
 ---------------
@@ -53,8 +76,8 @@ the Lumbridge river, Lumbridge Swamp and Draynor Village. These rough areas
 classify the simple spots only. The client must show a supported spot within
 **12 eight-way steps** of the player. Equal step counts use straight-line
 tile distance. The trainer tries the nearest eligible spot first and leaves
-an active catch alone. The client handles movement after a click. There is
-no banking, teleporting or travel between areas.
+an active catch alone until the route changes. The client handles movement
+after a cast. The trainer does not bank or restock supplies.
 
 How a click works
 -----------------
@@ -109,6 +132,19 @@ binding during a hold, or no decrease in the chosen fish stop the run.
 
 Evidence
 --------
+
+The installed cache maps Edgeville object 69834 and Lumbridge object 69836
+to group 69 definitions 33 and 35, respectively. They select VarPlayer 3
+bits 5 and 7. Both were set on the level 56 account. The
+`Lodestone Network shortcut table <https://runescape.fandom.com/wiki/Lodestone_Network>`_
+lists E for Edgeville and L for Lumbridge. The trainer checks the network
+attachment before pressing either and verifies arrival near (3067, 3505)
+or (3233, 3221), respectively.
+
+The level 56 live check selected the existing river bank. Offline tests
+covered the level 25 switch, missing supplies and locked lodestones. The
+installed map supported simulated walks from both landing tiles and between
+the two banks in both directions. Live travel along these routes is unverified.
 
 On 2026-12-14, the December client ``6b17ed95-1a90000`` reported Fishing
 54. River configurations 33059 and 33060 produced trout and pike respectively.

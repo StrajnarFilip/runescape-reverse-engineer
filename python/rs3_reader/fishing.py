@@ -1,4 +1,4 @@
-"""Inspect nearby fishing spots. Use --run for foreground fishing and fish drops."""
+"""Inspect a fishing route. Use --run for foreground travel, fishing and fish drops."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import argparse
 import math
 import sqlite3
 import time
-from contextlib import closing
+from contextlib import closing, nullcontext
 from dataclasses import dataclass
 from functools import partial
 
@@ -14,22 +14,27 @@ from . import native
 from .action_bar_keys import plain_item_binding
 from .cache_definitions import Archive, ByteReader, DecodeError
 from .gathering import (
+    BlockedError,
     FocusLostError,
-    ForegroundGame,
     PointerMovedError,
     SessionLimitError,
     StopRequestedError,
     Tile,
     as_tile,
     backpack_counts,
+    bank_open,
     distance,
     local_npcs,
 )
+from .gathering_path import SurfaceMap
+from .gathering_travel import LODESTONES, TravelGame, teleport_is_closer
 
 NPC_ARCHIVE = 18
 NPC_GROUP_SHIFT = 7
 SPOT_RADIUS = 12
 AREA_RADIUS = 50
+BANK_RADIUS = 1
+RIVER_LEVEL = 25
 WATER_OFFSETS = (0, 64, 128)
 POLL_SECONDS = 0.12
 TARGET_SETTLE_SECONDS = 2.4
@@ -57,16 +62,46 @@ ANCHOVIES = Fish(321, "anchovies", "net", 15)
 SARDINE = Fish(327, "sardine", "bait", 5)
 HERRING = Fish(345, "herring", "bait", 10)
 TROUT = Fish(335, "trout", "lure", 20)
-PIKE = Fish(349, "pike", "bait", 25)
+PIKE = Fish(349, "pike", "bait", RIVER_LEVEL)
 SALMON = Fish(331, "salmon", "lure", 30)
 COAST = (SHRIMPS, ANCHOVIES, SARDINE, HERRING)
 RIVER = (TROUT, PIKE, SALMON)
 
+
+@dataclass(frozen=True)
+class FishingSite:
+    """Keep the walking goal on dry land and the spot anchor in the water."""
+
+    name: str
+    water: Tile
+    bank: Tile
+    key: str
+    landing: Tile
+    method: str
+
+    def matches(self, spot):
+        """Limit automatic fishing to the selected stretch of water."""
+        if self.method not in ("auto", spot.method):
+            return False
+        return distance(spot.tile, self.water) <= SPOT_RADIUS
+
+
+SWAMP = FishingSite("Lumbridge Swamp", (3240, 3146), (3239, 3146), "L", (3233, 3221), "net")
+VILLAGE = FishingSite("Barbarian Village", (3108, 3433), (3107, 3435), "E", (3067, 3505), "auto")
+
+
+def fishing_site(level):
+    """Use the shrimp shore until the base level unlocks river Bait."""
+    if not level or level < 1:
+        raise RuntimeError("Fishing base level unavailable")
+    return VILLAGE if level >= RIVER_LEVEL else SWAMP
+
+
 # The region classifies the water. It does not extend the player's click range.
 FISHING_AREAS = (
-    ((3108, 3433), RIVER),  # Barbarian Village
+    (VILLAGE.water, RIVER),
     ((3240, 3250), RIVER),  # Lumbridge river
-    ((3240, 3146), COAST),  # Lumbridge Swamp and the nearby Al Kharid shore
+    (SWAMP.water, COAST),
     ((3087, 3228), COAST),  # Draynor Village
 )
 
@@ -148,11 +183,43 @@ def nearby(reader, archive):
     return [spot for _, spot in sorted(found, key=lambda pair: pair[0])]
 
 
-def fishing_plan(spots, counts, requested, level):
+def supplied(method, counts):
+    """Require the ordinary backpack supply for this method, if any."""
+    item = SUPPLIES[method]
+    return item is None or counts[item] > 0
+
+
+def travel_plan(reader, site, spots, counts):
+    """Choose one approach from a fresh snapshot, before any movement or input."""
+    if site == VILLAGE and not any(supplied(method, counts) for method in ("bait", "lure")):
+        raise RuntimeError("Missing supplies. Bring fishing bait or feathers for Barbarian Village")
+    current = as_tile(reader.position)
+    plane = reader.position.plane
+    # Both approaches end on the west bank. An NPC across the river can also
+    # be within click range, even when reaching it would require a bridge.
+    if not plane and current[0] <= site.water[0]:
+        if distance(current, site.bank) <= BANK_RADIUS or (
+            distance(current, site.bank) <= SPOT_RADIUS
+            and any(site.matches(s) and supplied(s.method, counts) for s in spots)
+        ):
+            return "stay"
+    if teleport_is_closer(current, site.bank, site.landing, plane):
+        if reader.lodestone_unlocks and reader.lodestone_unlocks & LODESTONES[site.key]:
+            return "teleport"
+        if plane:
+            raise RuntimeError("No verified lodestone and walking requires surface plane 0")
+    return "walk"
+
+
+def fishing_plan(spots, counts, requested, level, site=None):
     """Keep tile order, skipping locked spots and methods without supplies."""
     if not level:
         raise RuntimeError("Fishing base level unavailable")
-    matching = [spot for spot in spots if requested in ("auto", spot.method)]
+    if site:
+        requested = site.method
+        matching = [spot for spot in spots if site.matches(spot)]
+    else:
+        matching = [spot for spot in spots if requested in ("auto", spot.method)]
     if not matching:
         label = "supported" if requested == "auto" else requested
         raise RuntimeError(f"No {label} fishing spots within {SPOT_RADIUS} tiles")
@@ -160,9 +227,7 @@ def fishing_plan(spots, counts, requested, level):
     if not unlocked:
         required = min(spot.minimum for spot in matching)
         raise RuntimeError(f"Fishing level {level} is too low. Nearby spots require {required}+")
-    eligible = [
-        spot for spot in unlocked if SUPPLIES[spot.method] is None or counts[SUPPLIES[spot.method]]
-    ]
+    eligible = [spot for spot in unlocked if supplied(spot.method, counts)]
     if not eligible:
         raise RuntimeError("Missing supplies. Lure needs feathers and Bait needs fishing bait")
     return eligible, eligible[0].fish
@@ -194,15 +259,43 @@ def describe_bar(reader, counts):
         )
 
 
-class FishingGame(ForegroundGame):
-    """Stay local, rechecking spot and backpack evidence throughout every interaction."""
+class FishingGame(TravelGame):
+    """Travel between training banks and recheck each fishing interaction locally."""
 
-    def __init__(self, reader, deadline, archive, requested, keep):
-        super().__init__(reader, deadline)
+    site = None
+
+    def __init__(self, reader, deadline, archive, requested, keep, *, surface=None):
+        super().__init__(reader, surface, deadline)
         self.archive = archive
         self.requested = requested
         self.keep = keep
         self.previous = None
+
+    def reach_site(self):
+        """Approach once per tier. A fresh local observation must still confirm a spot."""
+        self.refresh(need_unlocks=True)
+        site = fishing_site(self.reader.fishing_level)
+        used, counts = backpack_counts(self.reader)
+        approach = travel_plan(self.reader, site, nearby(self.reader, self.archive), counts)
+        print(f"Fishing level {self.reader.fishing_level}: {site.name} ({approach})", flush=True)
+        if approach != "stay":
+            if used == native.BACKPACK_SLOT_COUNT:
+                raise BlockedError("Backpack full before travel. Free a slot first")
+            if self.reader.fishing_full_message is not False or bank_open(self.reader) is not False:
+                raise BlockedError("Close the bank or dialog before travelling")
+        if approach == "teleport":
+            self.teleport(site.key, site.landing)
+        elif self.reader.lodestone_open:
+            self.close_network()
+        if approach != "stay":
+            self.walk(site.bank, BANK_RADIUS)
+            if distance(self.refresh(), site.bank) > BANK_RADIUS or self.reader.position.plane:
+                raise BlockedError(f"Did not reach the bank at {site.bank}")
+        self.site = site
+        self.previous = None
+
+    def _changing_site(self):
+        return self.site is not None and fishing_site(self.reader.fishing_level) != self.site
 
     def observe(self):
         """Do not click or drop without a nearby spot of the selected type."""
@@ -211,8 +304,13 @@ class FishingGame(ForegroundGame):
         if self.reader.fishing_full_message is None:
             raise RuntimeError("Unknown dialog state. Clear any open message")
         used, counts = backpack_counts(self.reader)
+        nearby_spots = nearby(self.reader, self.archive)
+        if self._changing_site() and not any(self.site.matches(s) for s in nearby_spots):
+            # A disappearing shrimp spot must not prevent travel or authorize a drop.
+            self.drops = ()
+            return [], used, counts
         spots, local_fish = fishing_plan(
-            nearby(self.reader, self.archive), counts, self.requested, self.reader.fishing_level
+            nearby_spots, counts, self.requested, self.reader.fishing_level, self.site
         )
         self.drops = () if self.keep else local_fish
         if self.previous is not None:
@@ -272,27 +370,28 @@ class FishingGame(ForegroundGame):
         """Probe near water level and revalidate the projected NPC after the hover."""
         for spot in spots:
             for offset in WATER_OFFSETS:
-                if self.reader.fishing_full_message is not False:
+                if self.reader.fishing_full_message is not False or self._changing_site():
                     return None
                 if spot not in nearby(self.reader, self.archive):
                     break
                 if (self.reader.fishing_level or 0) < spot.minimum:
                     break
+                if not supplied(spot.method, backpack_counts(self.reader)[1]):
+                    break
                 point = self._hover_npc(spot.index, offset)
                 if point is None:
                     continue
-                if self.reader.fishing_full_message is not False:
+                if self.reader.fishing_full_message is not False or self._changing_site():
                     return None
                 if (self.reader.fishing_level or 0) < spot.minimum:
                     return None
                 if spot not in nearby(self.reader, self.archive):
                     break
                 used, counts = backpack_counts(self.reader)
-                supply = SUPPLIES[spot.method]
                 if used == native.BACKPACK_SLOT_COUNT:
                     return None
-                if supply and not counts[supply]:
-                    return None
+                if not supplied(spot.method, counts):
+                    break
                 if self._click_npc(point, spot.index, offset, spot.instance):
                     print(f"{spot.method.title()} at {spot.tile} (NPC {spot.runtime})", flush=True)
                     return spot
@@ -304,13 +403,18 @@ class FishingGame(ForegroundGame):
         if (
             not player.valid_mask & native.SpatialFlags.TARGET
             or player.target_kind == native.SpatialTargetKind.NPC
+            or self._changing_site()
         ):
             return False
         used, counts = backpack_counts(self.reader)
         if used == native.BACKPACK_SLOT_COUNT:
             return False
         spots, _ = fishing_plan(
-            nearby(self.reader, self.archive), counts, self.requested, self.reader.fishing_level
+            nearby(self.reader, self.archive),
+            counts,
+            self.requested,
+            self.reader.fishing_level,
+            self.site,
         )
         return any(s.identity == old.identity for s in spots for old in missed)
 
@@ -322,6 +426,10 @@ class FishingGame(ForegroundGame):
         misses = 0
         while True:
             try:
+                if self.surface is not None and self.site is None:
+                    self.reach_site()
+                    pending = active = None
+                    misses = 0
                 spots, used, counts = self.observe()
                 drop = next((fish for fish in self.drops if counts[fish.item]), None)
                 if used == native.BACKPACK_SLOT_COUNT and not drop:
@@ -336,6 +444,13 @@ class FishingGame(ForegroundGame):
                 if used == native.BACKPACK_SLOT_COUNT:
                     # A cast with no space can immediately reopen the same warning.
                     self.drop(drop, counts[drop.item], single=True)
+                    continue
+                if self._changing_site():
+                    # Release the last shore drop key before opening the network.
+                    if drop:
+                        self.drop(drop, counts[drop.item])
+                    else:
+                        self.site = None
                     continue
                 player = self.reader.spatial.player
                 if not player.valid_mask & native.SpatialFlags.TARGET:
@@ -362,6 +477,8 @@ class FishingGame(ForegroundGame):
                         drop_binding(self.reader, drop)
                     pending = self.cast(spots)
                     if pending is None:
+                        if self._changing_site():
+                            continue
                         misses += 1
                         if misses >= MAX_HOVER_ATTEMPTS:
                             raise RuntimeError("No fishing hover. Zoom out and clear overlays")
@@ -381,6 +498,7 @@ class FishingGame(ForegroundGame):
                 print("Paused. Refocus RuneScape to resume.", flush=True)
                 self.wait_for_focus()
                 pending = active = self.previous = None
+                self.site = None
             except PointerMovedError:
                 self.pause(1)
 
@@ -392,7 +510,13 @@ def main(argv=None, *, run=False, description=__doc__):
     mode.add_argument("--run", dest="run", action="store_true", help="enable foreground input")
     mode.add_argument("--check", dest="run", action="store_false", help="inspect without input")
     parser.set_defaults(run=run)
-    parser.add_argument("--method", choices=("auto", *SUPPLIES), default="auto")
+    parser.add_argument("--local", action="store_true", help="fish nearby without travelling")
+    parser.add_argument(
+        "--method",
+        choices=("auto", *SUPPLIES),
+        default="auto",
+        help="auto follows the level route, a specific method fishes locally",
+    )
     parser.add_argument("--keep", action="store_true", help="disable dropping and stop when full")
     parser.add_argument("--no-camera", action="store_true", help="leave the camera angle alone")
     parser.add_argument("--pid", type=int)
@@ -412,23 +536,43 @@ def main(argv=None, *, run=False, description=__doc__):
                 f"Fishing level {reader.fishing_level} at {as_tile(reader.position)}, "
                 f"{used}/{native.BACKPACK_SLOT_COUNT} slots used"
             )
+            print(f"Fishing bait: {counts[FISHING_BAIT]}. Feathers: {counts[FEATHER]}")
             for spot in spots:
                 steps = distance(as_tile(reader.position), spot.tile)
                 available = ", ".join(f.name for f in spot.catches(reader.fishing_level))
+                if available and not supplied(spot.method, counts):
+                    available = "missing bait" if spot.method == "bait" else "missing feathers"
                 print(
                     f"  {spot.method.title()} {spot.tile}, distance {steps}, "
                     f"level {spot.minimum}+ ({available or 'locked'})"
                 )
             describe_bar(reader, counts)
-            eligible, fish = fishing_plan(spots, counts, args.method, reader.fishing_level)
-            drops = () if args.keep else fish
-            first = eligible[0]
-            print(f"Nearest: {first.method} at {first.tile}. Drop list: {[f.name for f in drops]}")
+            site = None
+            approach = "stay"
+            if not args.local and args.method == "auto":
+                site = fishing_site(reader.fishing_level)
+                approach = travel_plan(reader, site, spots, counts)
+                via = LODESTONES[site.key].name.title()
+                print(f"Training bank: {site.name} {site.bank}. Approach: {approach}")
+                if approach == "teleport":
+                    print(f"Use {via} lodestone ({site.key}), then walk")
+                elif approach == "walk":
+                    print(f"Walk from here. {via} is unavailable or no closer")
+            if approach == "stay":
+                eligible, fish = fishing_plan(
+                    spots, counts, args.method, reader.fishing_level, site
+                )
+                drops = () if args.keep else fish
+                first = eligible[0]
+                print(f"Nearest: {first.method} at {first.tile}. Drops: {[f.name for f in drops]}")
             if args.run:
                 deadline = time.monotonic() + args.duration if args.duration else float("inf")
-                with FishingGame(reader, deadline, db, args.method, args.keep) as game:
-                    game.auto_camera = not args.no_camera
-                    game.train()
+                with closing(SurfaceMap()) if site else nullcontext() as surface:
+                    with FishingGame(
+                        reader, deadline, db, args.method, args.keep, surface=surface
+                    ) as game:
+                        game.auto_camera = not args.no_camera
+                        game.train()
     except SessionLimitError as error:
         print(error, flush=True)
     except (StopRequestedError, KeyboardInterrupt):

@@ -116,7 +116,9 @@ class Lodestone(IntFlag):
     AL_KHARID = 1 << 0
     BURTHORPE = 1 << 2
     DRAYNOR = 1 << 4
+    EDGEVILLE = 1 << 5
     FALADOR = 1 << 6
+    LUMBRIDGE = 1 << 7
     SEERS_VILLAGE = 1 << 9
     VARROCK = 1 << 11
     YANILLE = 1 << 12

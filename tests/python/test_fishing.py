@@ -10,6 +10,7 @@ from rs3_reader.action_bar_keys import BAR_ITEM_KNOWN, BAR_KEY_KNOWN
 from rs3_reader.fishing import (
     ANCHOVIES,
     AREA_RADIUS,
+    BANK_RADIUS,
     COAST,
     FEATHER,
     FISHING_BAIT,
@@ -18,20 +19,27 @@ from rs3_reader.fishing import (
     SALMON,
     SHRIMPS,
     SPOT_RADIUS,
+    SWAMP,
     TROUT,
+    VILLAGE,
     FishingGame,
     area_at,
     drop_binding,
     fishing_plan,
+    fishing_site,
     nearby,
     primary_method,
+    travel_plan,
 )
 from rs3_reader.gathering import (
     NPC_PRIMARY,
     REQUIRED_POSE,
     WALK,
+    BlockedError,
     StopRequestedError,
+    as_tile,
 )
+from rs3_reader.gathering_travel import LODESTONES
 from rs3_reader.rotation_keys import KEYS, KeyboardBackend
 
 
@@ -64,6 +72,7 @@ def fixture(origin=(3107, 3433)):
         action_bar=(native.ActionBarSlot * 4)(),
         interfaces=[native.InterfaceObservation(4, 0, 517, 0)],
         lodestone_open=False,
+        lodestone_unlocks=native.Lodestone.LUMBRIDGE | native.Lodestone.EDGEVILLE,
     )
     player = reader.spatial.player
     player.valid_mask = REQUIRED_POSE | native.SpatialFlags.TARGET
@@ -112,6 +121,173 @@ class FishingTests(unittest.TestCase):
             [primary_method(self.archive, value) for value in range(1, 8)],
             ["lure", "bait", "net", None, None, None, None],
         )
+
+    def enable_travel(self):
+        """Simulate landing and walking while the normal fishing loop chooses actions."""
+        game = self.game
+        game.surface = object()
+        game.refresh = Mock(side_effect=lambda **kwargs: as_tile(game.reader.position))
+
+        def teleport(key, landing):
+            game.reader.position = native.Position(1, *landing, 0)
+
+        def walk(bank, radius):
+            reader = game.reader
+            reader.position = native.Position(1, *bank, 0)
+            for index, pose in enumerate(reader.npc_spatial):
+                pose.tile = native.Position(1, bank[0] + (5, 1, 2, 1)[index], bank[1], 0)
+            reader.info.npc_count = reader.spatial.npc_count = 3
+            reader.spatial.player.target_kind = native.SpatialTargetKind.NONE
+
+        game.teleport = Mock(side_effect=teleport)
+        game.walk = Mock(side_effect=walk)
+
+    def test_training_banks_and_lodestone_bits(self):
+        for level in (1, 15, 20, 24):
+            self.assertEqual(fishing_site(level), SWAMP)
+        for level in (25, 30, 99):
+            self.assertEqual(fishing_site(level), VILLAGE)
+        self.assertEqual(LODESTONES[SWAMP.key], 1 << 7)
+        self.assertEqual(LODESTONES[VILLAGE.key], 1 << 5)
+        for level in (None, 0, -1):
+            with self.assertRaisesRegex(RuntimeError, "level unavailable"):
+                fishing_site(level)
+
+    def test_no_initial_spots_teleports_and_nets_even_when_bait_is_closer(self):
+        self.enable_travel()
+        self.reader.fishing_level = 24
+        self.reader.info.npc_count = 0
+        with self.assertRaises(StopRequestedError):
+            self.game.train()
+        self.game.teleport.assert_called_once_with("L", (3233, 3221))
+        self.game.walk.assert_called_once_with(SWAMP.bank, BANK_RADIUS)
+        self.game._click.assert_called_once_with((250, 400), 12)
+
+    def test_25_switches_during_active_catch_after_final_shore_drop(self):
+        self.enable_travel()
+        game = self.game
+        reader = game.reader = fixture(SWAMP.bank)
+        reader.info.npc_count = reader.spatial.npc_count = 3
+        reader.fishing_level = 24
+        reader.spatial.player.target_kind = native.SpatialTargetKind.NPC
+        reader.spatial.player.target_runtime_id = 102
+        events = []
+
+        def advance(seconds):
+            if events:
+                raise StopRequestedError()
+            reader.fishing_level = 25
+            reader.items[2].item_id = SHRIMPS.item
+            events.append("25")
+
+        def drop(fish, before):
+            self.assertEqual(fish, SHRIMPS)
+            game.teleport.assert_not_called()
+            reader.items[2].item_id = -1
+            events.append("drop")
+
+        game.pause.side_effect = advance
+        game.drop = drop
+        with self.assertRaises(StopRequestedError):
+            game.train()
+        self.assertEqual(events, ["25", "drop"])
+        game.teleport.assert_called_once_with("E", (3067, 3505))
+        game.walk.assert_called_once_with(VILLAGE.bank, BANK_RADIUS)
+        game._click.assert_called_once_with((250, 400), 11)
+
+    def test_25_during_net_hover_does_not_click_the_old_spot(self):
+        game = self.game
+        game.reader = fixture(SWAMP.bank)
+        game.reader.info.npc_count = game.reader.spatial.npc_count = 3
+        game.site = SWAMP
+        game.reader.fishing_level = 24
+        spots, _, _ = game.observe()
+
+        def level_up(point):
+            game.reader.fishing_level = 25
+            return NPC_PRIMARY
+
+        game._hover.side_effect = level_up
+        self.assertIsNone(game.cast(spots))
+        game._click.assert_not_called()
+
+    def test_locked_or_unknown_lodestone_walks_from_actual_tile(self):
+        self.enable_travel()
+        for unlocks in (native.Lodestone.LUMBRIDGE, None):
+            self.reader.position = native.Position(1, *SWAMP.bank, 0)
+            self.reader.lodestone_unlocks = unlocks
+            self.game.reach_site()
+            self.game.teleport.assert_not_called()
+            self.game.walk.assert_called_once_with(VILLAGE.bank, BANK_RADIUS)
+            self.game.walk.reset_mock()
+        self.reader.position.plane = 1
+        with self.assertRaisesRegex(RuntimeError, "surface"):
+            self.game.reach_site()
+        self.game.walk.assert_not_called()
+
+    def test_stay_at_current_bank_walk_from_landing_or_opposite_bank(self):
+        spots = nearby(self.reader, self.archive)
+        self.assertEqual(travel_plan(self.reader, VILLAGE, spots, self.counts), "stay")
+        for tile in (VILLAGE.landing, (3115, 3435), (3095, 3442)):
+            self.reader.position = native.Position(1, *tile, 0)
+            spots = nearby(self.reader, self.archive)
+            self.assertEqual(travel_plan(self.reader, VILLAGE, spots, self.counts), "walk")
+
+    def test_failed_arrival_or_missing_spots_never_cast(self):
+        self.enable_travel()
+        self.reader.info.npc_count = 0
+        self.reader.position = native.Position(1, *VILLAGE.landing, 0)
+        self.game.walk.side_effect = None
+        with self.assertRaisesRegex(BlockedError, "Did not reach"):
+            self.game.train()
+        self.reader.position = native.Position(1, *VILLAGE.bank, 0)
+        with self.assertRaisesRegex(RuntimeError, "No supported"):
+            self.game.train()
+        self.game._hover.assert_not_called()
+        self.game._click.assert_not_called()
+
+    def test_river_skips_unsupplied_method_even_if_it_is_closer(self):
+        self.enable_travel()
+        for absent, expected in ((FISHING_BAIT, 10), (FEATHER, 11)):
+            self.game.reader = fixture()
+            self.game.reader.items[0 if absent == FISHING_BAIT else 1].item_id = -1
+            if absent == FEATHER:
+                self.game.reader.npc_spatial[0].tile.x = self.game.reader.position.x
+            with self.assertRaises(StopRequestedError):
+                self.game.train()
+            self.game._click.assert_called_once_with((250, 400), expected)
+            self.game._click.reset_mock()
+        self.game.walk.assert_not_called()
+        self.game.teleport.assert_not_called()
+
+    def test_supply_lost_during_hover_rejects_that_click(self):
+        for method, index in (("lure", 1), ("bait", 0)):
+            self.game.reader = fixture()
+            self.game.requested = method
+            spots, _, _ = self.game.observe()
+
+            def use_last(point, index=index):
+                self.game.reader.items[index].item_id = -1
+                return NPC_PRIMARY
+
+            self.game._hover.side_effect = use_last
+            self.assertIsNone(self.game.cast(spots))
+        self.game._click.assert_not_called()
+
+    def test_no_supplies_stops_before_river_travel_but_level_one_can_net(self):
+        self.enable_travel()
+        self.reader.items[0].item_id = self.reader.items[1].item_id = -1
+        self.reader.position = native.Position(1, *SWAMP.bank, 0)
+        with self.assertRaisesRegex(RuntimeError, "Missing supplies"):
+            self.game.train()
+        self.game.teleport.assert_not_called()
+        self.game.walk.assert_not_called()
+        self.game._hover.assert_not_called()
+        self.reader.fishing_level = 1
+        self.reader.position = native.Position(1, *VILLAGE.bank, 0)
+        with self.assertRaises(StopRequestedError):
+            self.game.train()
+        self.game._click.assert_called_once_with((250, 400), 12)
 
     def test_nearest_tile_across_methods_and_explicit_filter(self):
         spots = nearby(self.reader, self.archive)

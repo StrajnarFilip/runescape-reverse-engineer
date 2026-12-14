@@ -1,4 +1,4 @@
-"""Fish nearby spots and drop matching fish. Use --check for inspection. F12 stops."""
+"""Travel by Fishing level and drop matching fish. Use --check to inspect or --local to stay."""
 
 import sys
 from pathlib import Path
