@@ -375,8 +375,6 @@ def begin_trip(game, site, *, resume=False):
             raise RuntimeError(f"No recorded lodestone for {site.name}. Stopping before banking.")
         require_lodestone(game.reader, site.key)
         run_step(game, site, game.prepare, banking=True)
-        if backpack(game.reader, site).used:
-            raise RuntimeError("Preset 4 did not produce the expected empty backpack")
     run_step(game, site, partial(travel, game, site))
 
 

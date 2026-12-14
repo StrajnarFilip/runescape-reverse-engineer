@@ -4,8 +4,8 @@ Divination trainer
 The level 95 Incandescent colony is the first route tested end to end.
 Use the December Compatibility Mode client, the local game cache, the English
 interface and the rebuilt x64 DLL. Keep the minimap H visible and the bank's
-numbered preset grid available. Burthorpe is used for bank trips. Preset 4
-should leave an empty backpack. Set the rift's preferred conversion mode in
+numbered preset grid available. Burthorpe is used for bank trips.
+Set the rift's preferred conversion mode in
 game. The trainer uses the existing Convert memories action.
 
 From the project folder, start training and focus RuneScape.
@@ -58,8 +58,7 @@ Starting and resuming
   starts closer than the bank lodestone. An already open bank can be used
   directly. Once the bank is confirmed open, it presses F4. If the bank
   stays open for three seconds, it locates and checks the preset 4 button
-  before clicking. Both paths require closure and an empty backpack. An empty backpack
-  alone cannot prove every piece of equipment was available.
+  before clicking. Both paths wait for the bank to close. Preset 4 may include items.
 * If the reader sees a matching wisp or spring at the selected colony and the
   player is nearby, the trainer skips banking even with an empty backpack.
   Nearby players with that tier's memories or energy also skip banking while
