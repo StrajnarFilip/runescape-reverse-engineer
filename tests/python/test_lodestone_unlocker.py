@@ -14,6 +14,7 @@ from rs3_reader import native
 from rs3_reader.gathering import REQUIRED_POSE, BlockedError, PointerMovedError, StopRequestedError
 from rs3_reader.gathering_path import GRID, _surface
 from rs3_reader.lodestone_travel import (
+    FALADOR_WALL_EAST,
     PRIMARY_OBJECT,
     TAVERLEY_GATE,
     TAVERLEY_GATE_WEST,
@@ -209,6 +210,7 @@ class UnlockTests(unittest.TestCase):
         self.game.activate(BY_FLAG[Flag.TAVERLEY])
         self.assertEqual(self.game._try_target.call_args.args[0], TAVERLEY_GATE)
         self.assertEqual(self.game.walk.call_args_list[0].args, (TAVERLEY_GATE_WEST, 1))
+        self.assertLess(TAVERLEY_GATE_WEST[0] + 1, FALADOR_WALL_EAST)
         self.assertEqual(self.game.walk.call_args.args[0], BY_FLAG[Flag.TAVERLEY].center)
         self.game._interact.assert_called_once()
 

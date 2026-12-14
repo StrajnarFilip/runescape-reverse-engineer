@@ -34,6 +34,10 @@ GUIDE = "Reginald the Gielinor Guide"
 LUMBRIDGE = BY_FLAG[Flag.LUMBRIDGE]
 VARROCK = BY_FLAG[Flag.VARROCK]
 EXIT_TIMEOUT = 45
+GUIDE_RADIUS = 6
+GUIDE_TIMEOUT = 10
+GUIDE_SETTLE_SECONDS = 1.8
+MAX_GUIDE_DISMISSALS = 2
 CONTINUE_ACTION = 30
 MOUSE_WHEEL = 0x0800
 WHEEL_DELTA = 120
@@ -166,6 +170,7 @@ class TutorialGame(UnlockGame):
     """Share one pinned game window and F12 stop across the tutorial and the unlocker."""
 
     travelling = False
+    map_tips_done = False
 
     def refresh(self):
         """Require network observations only once the player has left the island."""
@@ -215,6 +220,36 @@ class TutorialGame(UnlockGame):
             if at_lumbridge(self.reader) and self.reader.tutorial_dialog == TutorialDialog.REWARD:
                 return
         raise BlockedError("Timed out waiting for Learning the Ropes in Lumbridge")
+
+    def clear_greeting(self):
+        """Dismiss only Reginald's mainland dialogue and wait out the walk to the guide."""
+        deadline = time.monotonic() + GUIDE_TIMEOUT
+        last, since = None, time.monotonic()
+        dismissed = 0
+        while time.monotonic() < deadline:
+            here = self.refresh()
+            ForegroundGame._free(self)
+            if self.reader.tutorial_dialog == TutorialDialog.GUIDE:
+                if (
+                    distance(here, LUMBRIDGE.center) > GUIDE_RADIUS
+                    or not self.reader.lodestone_unlocks & LUMBRIDGE.flag
+                ):
+                    raise BlockedError("Unexpected location for Reginald's greeting")
+                if dismissed >= MAX_GUIDE_DISMISSALS:
+                    break
+                self._press("Esc", 0.07, self.pause)
+                dismissed += 1
+                print("Closing Reginald's greeting.", flush=True)
+                self.pause(1)
+                last = None
+            elif self.reader.tutorial_dialog != TutorialDialog.NONE:
+                raise BlockedError("Unexpected dialogue after the tutorial")
+            elif last != here:
+                last, since = here, time.monotonic()
+            elif time.monotonic() - since >= GUIDE_SETTLE_SECONDS:
+                return
+            self.pause(0.1)
+        raise BlockedError("Reginald's greeting did not clear")
 
     def set_revolution(self):
         """Check the account setting before and after the verified action-bar menu selection."""
@@ -309,6 +344,8 @@ class TutorialGame(UnlockGame):
 
     def clear_map_tips(self):
         """Only follow Continue on the first-run hints beside the minimap."""
+        if self.map_tips_done:
+            return
         for tip in MAP_TIPS:
             self.refresh()
             camera = self._camera()
@@ -329,11 +366,19 @@ class TutorialGame(UnlockGame):
                 self._click(point)
                 print(f"Dismissed {tip.label}", flush=True)
                 self.pause(1)
+                if tip == MAP_TIPS[-1]:
+                    self.map_tips_done = True
+
+    def _interact(self, target, completed, label):
+        """A tip can appear during the walk and block activation at the destination."""
+        self.clear_map_tips()
+        super()._interact(target, completed, label)
 
     def teleport(self, key, landing):
-        """The map tips can allow walking while blocking the Home button."""
+        """Check before Home and after landing, when a new tip can cover the walking route."""
         self.clear_map_tips()
         super().teleport(key, landing)
+        self.clear_map_tips()
 
     def exchange(self):
         """Stop on the counter tile across from a live clerk without opening a trade."""
@@ -371,12 +416,16 @@ class TutorialGame(UnlockGame):
         if self.reader.tutorial_dialog == TutorialDialog.REWARD:
             self.click_control(REWARD)
             self._wait_ui(
-                lambda: self.reader.tutorial_dialog == TutorialDialog.NONE,
+                lambda: self.reader.tutorial_dialog in (TutorialDialog.NONE, TutorialDialog.GUIDE),
                 "Learning the Ropes closure",
             )
             print("Tutorial complete in Lumbridge.", flush=True)
         self.travelling = True
         self.refresh()
+        if self.reader.tutorial_dialog == TutorialDialog.GUIDE or (
+            at_lumbridge(self.reader) and self.reader.lodestone_unlocks == LUMBRIDGE.flag
+        ):
+            self.clear_greeting()
         if self.reader.tutorial_dialog != TutorialDialog.NONE:
             raise BlockedError("Unexpected dialog before lodestone travel")
         self.set_revolution()
@@ -441,6 +490,8 @@ def main(argv=None):
                 else:
                     if reader.tutorial_dialog == TutorialDialog.REWARD:
                         print("Learning the Ropes reward open")
+                    elif reader.tutorial_dialog == TutorialDialog.GUIDE:
+                        print("Reginald's greeting open")
                     pending = eligible(DEFAULTS, world.members, reader.lodestone_unlocks)
                     print(f"{len(pending)} lodestones pending.")
                     if not pending:

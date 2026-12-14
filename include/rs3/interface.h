@@ -125,7 +125,8 @@ enum rs3_tutorial_dialog
 {
     RS3_TUTORIAL_NONE = 0,
     RS3_TUTORIAL_CONFIRM = 1,
-    RS3_TUTORIAL_REWARD = 2
+    RS3_TUTORIAL_REWARD = 2,
+    RS3_TUTORIAL_GUIDE = 3
 };
 /** Returns the tutorial dialog or -1 if unknown or unrelated. */
 RS3_API int32_t rs3_snapshot_tutorial_dialog(const rs3_snapshot *snapshot);

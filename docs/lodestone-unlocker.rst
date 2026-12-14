@@ -43,18 +43,24 @@ The first command reads the current state without input. A normal run selects
 Settings, Skip Tutorial and Yes. **This skips the tutorial on this character.**
 The reader checks the hovered control and the exact English confirmation before
 clicking Yes. It then waits for the Lumbridge landing, activation flag and
-Learning the Ropes reward. It dismisses that reward and selects **Combat Mode:
-Revolution** on the primary action bar. It checks the exact option, menu
-borders and resulting player settings to distinguish Auto Revolution from
-standard Revolution. Leave the bar at its default bottom-left position.
+Learning the Ropes reward. After closing the reward, the script checks for
+Reginald's greeting, which can hide the primary action bar. It verifies the
+speaker and the Lumbridge location before pressing Escape and waits for the
+player to stand still with the dialogue closed.
+
+The script selects **Combat Mode: Revolution** on the primary action bar.
+It checks the exact option, menu borders and resulting player settings to
+distinguish Auto Revolution from standard Revolution. Leave the bar at its
+default bottom-left position.
 It also adjusts the close-up camera for a wider overhead view.
 Keep the game visible and the mouse free.
 Hold F12 to stop, including during loading and cutscenes.
 
 The script uses the same quest-free defaults, world filter and activation checks
 as the CLI below. On a mainland character it resumes missing destinations. It
-can dismiss the first minimap and world map tips on the default layout. A
-different layout or language can prevent it from finding those controls.
+checks for the first minimap and world map tips before activating a stone
+and on either side of a teleport. A different layout or language can
+prevent it from finding those controls.
 The time limit covers both stages. The default has no overall limit.
 
 Wilderness Crater comes last. Once all eligible defaults are confirmed, the
@@ -126,7 +132,8 @@ lodestone centre it waits for the camera to settle before aiming. It checks
 different heights over the same tile before trying an adjacent tile.
 Approaching Al Kharid from the north, it moves within three tiles to clear
 the nearby shop roof. From Falador, characters missing both Taverley and
-Burthorpe use the northern gate to avoid the southern crumbling wall.
+Burthorpe use the northern gate to avoid the southern crumbling wall. The
+next waypoint is beyond the arch so there is visible ground to click.
 After clicking Activate, the unlocker waits 10 seconds for the cutscene
 before checking the activation flag, even if the flag changes immediately.
 F12 still stops the run during the wait. Only an observed activation counts
@@ -169,8 +176,7 @@ received Lumbridge automatically. The supervised test used several restarts
 while correcting the reward, camera, map tips and travel routes. Reginald
 was present in both scenes. The mainland activation flag distinguished them.
 Both map tips were dismissed using the Continue action on component 955:17.
-The northern gate was passable without opening it. The closed-gate interaction
-still needs live verification. The character took damage en route to Wilderness
+The northern gate was already open. The character took damage en route to Wilderness
 Crater and returned to Lumbridge by teleport. Both check commands reported
 zero remaining defaults. The single uninterrupted sequence is covered by a
 simulated test.
@@ -182,3 +188,12 @@ The script used the Varrock lodestone and reached (3166, 3484) directly
 across from the clerk at (3166, 3486). The other three clerk positions were
 observed and their counter tiles checked against the map. Only the southern
 counter was visited in this test.
+
+A second fresh World 81 character encountered Reginald's greeting at the
+Lumbridge landing. Continue moved the character to the guide and opened a
+second dialogue. Escape dismissed that dialogue and the reader confirmed
+Revolution. This run also exposed a map tip during the Varrock approach and
+a closed northern gate. The script opened the gate, but the arch hid the
+original waypoint. After restarts to apply the fixes, the reader confirmed
+the new crossing, all ten free defaults and the south Exchange counter.
+The trip from Wilderness Crater to the counter used the Varrock lodestone.

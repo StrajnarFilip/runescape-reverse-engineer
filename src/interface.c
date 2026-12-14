@@ -55,6 +55,8 @@ _Static_assert(offsetof(rs3_action_bar_slot, raw_packed) == 72, "ABI action bar 
 #define DECEMBER_MESSAGE_PARENT     796u
 #define DECEMBER_MESSAGE_INTERFACE  1186u
 #define DECEMBER_MESSAGE_COMPONENT  3u
+#define DECEMBER_NPC_DIALOG         1184u
+#define DECEMBER_NPC_SPEAKER        4u
 #define DECEMBER_CONFIRM_PARENT     781u
 #define DECEMBER_CONFIRM_INTERFACE  847u
 #define DECEMBER_CONFIRM_BODY       8u
@@ -321,6 +323,7 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
     int confirmation_attached = 0;
     int unexpected_confirmation = 0;
     int reward_attached = 0;
+    int npc_dialog_attached = 0;
     int enrage_attached = 0;
     int other_enrage_parent = 0;
     for (uint64_t bucket_index = 0; bucket_index < bucket_count; bucket_index++)
@@ -390,6 +393,7 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
             if (december && key == (UI_DESKTOP_ROOT << 16 | DECEMBER_MESSAGE_PARENT))
             {
                 message_attached = child == (int32_t)DECEMBER_MESSAGE_INTERFACE;
+                npc_dialog_attached = child == (int32_t)DECEMBER_NPC_DIALOG;
                 unexpected_message |= !message_attached;
             }
             else if (december && child == (int32_t)DECEMBER_MESSAGE_INTERFACE)
@@ -451,6 +455,15 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
                                       DECEMBER_REWARD_TITLE, DECEMBER_TEXT_VTABLE_RVA,
                                       "You have completed Learning the Ropes!") == 1;
         tutorial_dialog = matches ? RS3_TUTORIAL_REWARD : -1;
+    }
+    if (npc_dialog_attached && tutorial_dialog == RS3_TUTORIAL_NONE)
+    {
+        /* Reginald greets some players after the reward. The message includes the player name. */
+        int matches =
+            ui_cache_has_id(context, cache_header, DECEMBER_NPC_DIALOG) &&
+            ui_text_matches(context, cache_header, DECEMBER_NPC_DIALOG, DECEMBER_NPC_SPEAKER,
+                            DECEMBER_TEXT_VTABLE_RVA, "Reginald the Gielinor Guide") == 1;
+        tutorial_dialog = matches ? RS3_TUTORIAL_GUIDE : -1;
     }
     int fish_message = 0;
     if (unexpected_message)

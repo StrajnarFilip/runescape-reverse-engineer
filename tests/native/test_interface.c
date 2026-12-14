@@ -592,8 +592,50 @@ static void december_tutorial_checks_prompt_and_label(void)
     fixture_destroy(sample);
 }
 
+static void december_guide_dialog_requires_attached_speaker(void)
+{
+    static const char speaker[] = "Reginald the Gielinor Guide";
+    const uint32_t bank_key = (1477u << 16) | 728u;
+    const uint32_t dialog_key = (1477u << 16) | 796u;
+    const uint32_t dialog = 1184;
+    const uint32_t component = 4;
+    const uint64_t bucket = UI_BUCKETS + (dialog_key % 3) * 8;
+    fixture *sample = december_bank_fixture();
+    rs3_snapshot *snapshot = sample->snapshot;
+    fixture_put_u64(sample, UI_BUCKETS + (bank_key % 3) * 8, 0);
+    fixture_put_u64(sample, bucket, UI_NODE);
+    fixture_put_u32(sample, UI_NODE, dialog_key);
+    fixture_put_u32(sample, UI_VALUE + 12, dialog);
+    fixture_add_block(sample, UI_COMPONENTS, 5 * 24);
+    fixture_add_block(sample, UI_HEADING, 0x1a8);
+    fixture_add_block(sample, UI_TEXT_HEAP, sizeof speaker);
+    fixture_put_u64(sample, UI_CACHE + dialog * 16 + 8, UI_RECORDS + 0x200);
+    fixture_put_u32(sample, UI_RECORDS + 0x200, dialog);
+    fixture_put_u64(sample, UI_RECORDS + 0x208, UI_COMPONENTS);
+    fixture_put_u64(sample, UI_RECORDS + 0x210, UI_COMPONENTS + 5 * 24);
+    fixture_put_u64(sample, UI_COMPONENTS + component * 24 + 16, UI_HEADING);
+    fixture_put_u64(sample, UI_HEADING, FIXTURE_MODULE_BASE + 0x1510c28);
+    fixture_put_u32(sample, UI_HEADING + 0x18, component << 16 | dialog);
+    set_heading(sample, "Banker");
+    interface_stage(sample->context, snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(rs3_snapshot_tutorial_dialog(snapshot) == -1);
+    fixture_put_u64(sample, UI_HEADING + 0x190, UI_TEXT_HEAP);
+    fixture_put_u64(sample, UI_HEADING + 0x198, sizeof speaker - 1);
+    fixture_put_u64(sample, UI_HEADING + 0x1a0, 0x8000000000000020ull);
+    memcpy(fixture_bytes(sample, UI_TEXT_HEAP, sizeof speaker), speaker, sizeof speaker);
+    interface_stage(sample->context, snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(rs3_snapshot_tutorial_dialog(snapshot) == RS3_TUTORIAL_GUIDE);
+    assert(rs3_snapshot_fishing_full_message(snapshot) == -1);
+    fixture_put_u64(sample, bucket, 0);
+    fixture_put_u64(sample, UI_MANAGER + 0x128, 0);
+    interface_stage(sample->context, snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
+    assert(rs3_snapshot_tutorial_dialog(snapshot) == RS3_TUTORIAL_NONE);
+    fixture_destroy(sample);
+}
+
 int main(void)
 {
+    RUN_TEST(december_guide_dialog_requires_attached_speaker);
     RUN_TEST(december_tutorial_checks_prompt_and_label);
     RUN_TEST(december_fishing_requires_exact_attached_message);
     RUN_TEST(december_bank_checks_its_own_layout);

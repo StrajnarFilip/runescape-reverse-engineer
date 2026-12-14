@@ -116,6 +116,7 @@ class TutorialDialog(IntEnum):
     NONE = 0
     CONFIRM = 1
     REWARD = 2
+    GUIDE = 3
 
 
 class Lodestone(IntFlag):

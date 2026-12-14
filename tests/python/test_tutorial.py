@@ -42,6 +42,7 @@ CAMERA = SimpleNamespace(
 )
 
 
+@patch("rs3_reader.tutorial.GUIDE_SETTLE_SECONDS", 0)
 class TutorialTests(unittest.TestCase):
     def setUp(self):
         self.game = game = TutorialGame.__new__(TutorialGame)
@@ -85,6 +86,45 @@ class TutorialTests(unittest.TestCase):
         self.assertEqual(SETTINGS.point(CAMERA), (-2019, 2058))
         self.assertEqual(YES.point(CAMERA), (-2780, 1163))
         self.assertEqual(REWARD.point(CAMERA), (-2880, 1295))
+
+    def test_guide_dialogue_can_return_after_walking_off_the_lodestone(self):
+        self.land()
+        self.reader.tutorial_dialog = TutorialDialog.GUIDE
+        self.game._press = Mock()
+        frames = iter(
+            [
+                (LUMBRIDGE.landing, TutorialDialog.GUIDE),
+                ((3235, 3222), TutorialDialog.NONE),
+                ((3237, 3223), TutorialDialog.GUIDE),
+                ((3237, 3223), TutorialDialog.NONE),
+                ((3237, 3223), TutorialDialog.NONE),
+            ]
+        )
+
+        def refresh():
+            here, self.reader.tutorial_dialog = next(frames)
+            self.reader.position = native.Position(1, *here, 0)
+            return here
+
+        self.game.refresh.side_effect = refresh
+        self.game.clear_greeting()
+        self.assertEqual([call.args[0] for call in self.game._press.call_args_list], ["Esc", "Esc"])
+        self.game._click.assert_not_called()
+
+    def test_guide_dismissal_requires_lumbridge_and_a_verified_speaker(self):
+        self.game._press = Mock()
+        for tile, dialog, flags in (
+            (LUMBRIDGE.landing, None, Flag.LUMBRIDGE),
+            (LUMBRIDGE.landing, TutorialDialog.GUIDE, Flag(0)),
+            ((3166, 3484), TutorialDialog.GUIDE, Flag.LUMBRIDGE),
+        ):
+            with self.subTest(tile=tile, dialog=dialog, flags=flags):
+                self.reader.position = native.Position(1, *tile, 0)
+                self.reader.tutorial_dialog = dialog
+                self.reader.lodestone_unlocks = flags
+                with self.assertRaises(BlockedError):
+                    self.game.clear_greeting()
+        self.game._press.assert_not_called()
 
     def test_revolution_requires_both_menu_borders_at_the_expected_scale(self):
         x, y = ACTION_BAR.point(CAMERA)
@@ -316,6 +356,25 @@ class TutorialTests(unittest.TestCase):
             TutorialGame.teleport(self.game, LUMBRIDGE.key, LUMBRIDGE.landing)
         self.game._click.assert_called_once_with(MAP_TIPS[1].point(CAMERA))
         teleport.assert_called_once_with(LUMBRIDGE.key, LUMBRIDGE.landing)
+        self.assertTrue(self.game.map_tips_done)
+        self.assertEqual(self.game._hover.call_count, len(MAP_TIPS))
+
+    def test_map_tip_check_runs_after_landing_and_before_activation(self):
+        order = []
+        self.game.clear_map_tips.side_effect = lambda: order.append("tips")
+        with (
+            patch(
+                "rs3_reader.tutorial.UnlockGame.teleport",
+                side_effect=lambda *args: order.append("teleport"),
+            ),
+            patch(
+                "rs3_reader.tutorial.UnlockGame._interact",
+                side_effect=lambda *args: order.append("activate"),
+            ),
+        ):
+            TutorialGame.teleport(self.game, LUMBRIDGE.key, LUMBRIDGE.landing)
+            self.game._interact(Mock(), lambda: False, "Activate")
+        self.assertEqual(order, ["tips", "teleport", "tips", "tips", "activate"])
 
     def test_camera_does_not_scroll_over_an_unverified_target(self):
         self.land()
