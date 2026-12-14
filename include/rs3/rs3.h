@@ -534,6 +534,9 @@ RS3_API int32_t rs3_snapshot_player(const rs3_snapshot *snapshot, rs3_player *ou
 /** Unboosted Divination level, or zero when absent, unverified or outside 1..99. */
 RS3_API int32_t rs3_snapshot_divination_base_level(const rs3_snapshot *snapshot);
 
+/** Unboosted Fishing level, or zero when absent, unverified or outside 1..99. */
+RS3_API int32_t rs3_snapshot_fishing_base_level(const rs3_snapshot *snapshot);
+
 /** Bitwise OR of activated enum rs3_lodestone flags, or -1 on missing or unstable data. */
 RS3_API int32_t rs3_snapshot_lodestone_unlocks(const rs3_snapshot *snapshot);
 

@@ -153,6 +153,11 @@ int32_t rs3_snapshot_divination_base_level(const rs3_snapshot *snapshot)
     return snapshot != NULL ? snapshot->divination_base_level : 0;
 }
 
+int32_t rs3_snapshot_fishing_base_level(const rs3_snapshot *snapshot)
+{
+    return snapshot != NULL ? snapshot->fishing_base_level : 0;
+}
+
 int32_t rs3_snapshot_position(const rs3_snapshot *snapshot, rs3_position *out, uint32_t out_size)
 {
     if (snapshot == NULL || out == NULL)

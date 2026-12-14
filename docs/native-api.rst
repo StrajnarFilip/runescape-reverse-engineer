@@ -120,6 +120,12 @@ for detached and -1 for unknown. Python exposes these as
 unknown. The bank still uses the existing ``RS3_UI_BANK_PRESET`` observation.
 See `Divination <divination.rst>`_ for the live checks and limitations.
 
+``rs3_snapshot_fishing_base_level`` returns the unboosted Fishing level
+from skill entry 10, or zero when absent or outside 1–99. Python exposes
+``Reader.fishing_level`` with ``None`` for unknown. Rebuild the DLL before
+using the updated Python bindings. See `Fishing <fishing.rst>`_ for the
+level and location checks used before a cast.
+
 ``rs3_snapshot_lodestone_unlocks`` returns the activated ``enum rs3_lodestone``
 flags for the ten training destinations, Burthorpe and Ashdale. The Python
 equivalent is ``Reader.lodestone_unlocks``, a ``Lodestone`` bit mask. Check for

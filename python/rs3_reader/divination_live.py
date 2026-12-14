@@ -1,10 +1,11 @@
-"""Foreground-only Divination interactions using the native reader and projection API."""
+"""Shared foreground gathering controls and Divination interactions."""
 
 from __future__ import annotations
 
 import ctypes
 import math
 import time
+from collections import Counter
 from ctypes import wintypes
 from typing import NamedTuple
 
@@ -35,7 +36,9 @@ REQUIRED_POSE = (
 DEFAULT_CLICK = 1
 # Observed top menu actions on the December client. These are action classes,
 # not target identities. Also check fresh geometry, region and subsequent progress.
-WALK, HARVEST, CHEST, RIFT, BUTTON = 23, 9, 3, 2, 57
+WALK, NPC_PRIMARY, CHEST, RIFT, BUTTON = 23, 9, 3, 2, 57
+HARVEST = NPC_PRIMARY
+MAX_DRIFT_PIXELS = 10
 MAX_LOOKAHEAD = 24
 MAX_REPLANS = 5
 HOVER_DELAY = 0.18
@@ -68,6 +71,10 @@ class StopRequestedError(RuntimeError):
     """The user stopped the trainer with F12."""
 
 
+class SessionLimitError(RuntimeError):
+    """The configured wall time has elapsed."""
+
+
 class FocusLostError(RuntimeError):
     """Unwind the current interaction before waiting for the game window."""
 
@@ -87,6 +94,27 @@ class PointerMovedError(BlockedError):
 def as_tile(position):
     """Return a two-dimensional tile after plane and validity checks by the caller."""
     return position.x, position.y
+
+
+def backpack_counts(reader):
+    """Validate all physical slots and copy quantities before the next sample."""
+    info = reader.inventory_info
+    if not info.flags & native.InventoryFlags.BACKPACK_READ or (
+        info.backpack_count != native.BACKPACK_SLOT_COUNT
+    ):
+        raise RuntimeError("Backpack unavailable")
+    used = 0
+    counts = Counter()
+    for index, item in enumerate(reader.items[: info.backpack_count]):
+        if item.container_id != native.Container.BACKPACK or item.slot != index:
+            raise RuntimeError("Invalid backpack slot order")
+        if item.item_id < 0:
+            continue
+        if not item.quantity:
+            raise RuntimeError("Occupied slot with unknown quantity")
+        used += 1
+        counts[item.item_id] += item.quantity
+    return used, counts
 
 
 def bank_open(reader):
@@ -119,13 +147,14 @@ class HarvestTarget(NamedTuple):
         return not self.priority[0]
 
 
-def candidates(reader, site):
-    """Rank valid local targets, with every enriched source ahead of ordinary ones."""
-    found = []
+def local_npcs(reader, names):
+    """Yield matching NPCs with aligned poses on the player's plane in this sample."""
     spatial = reader.spatial
-    names = site.names
-    if spatial.player.valid_mask & REQUIRED_POSE != REQUIRED_POSE:
-        return []
+    if (
+        spatial.sample_sequence != reader.info.sequence
+        or spatial.player.valid_mask & REQUIRED_POSE != REQUIRED_POSE
+    ):
+        return
     count = min(reader.info.npc_count, spatial.npc_count)
     for index in range(count):
         npc, pose = reader.npcs[index], reader.npc_spatial[index]
@@ -138,22 +167,29 @@ def candidates(reader, site):
             or pose.valid_mask & REQUIRED_POSE != REQUIRED_POSE
             or not pose.tile.valid
             or pose.tile.plane != reader.position.plane
-            or distance(as_tile(pose.tile), site.rift) > 16
         ):
             continue
         dx = pose.fine_x - spatial.player.fine_x
         dy = pose.fine_z - spatial.player.fine_z
+        yield index, name, dx * dx + dy * dy
+
+
+def candidates(reader, site):
+    """Rank valid local targets, with every enriched source ahead of ordinary ones."""
+    found = []
+    for index, name, squared in local_npcs(reader, site.names):
+        if distance(as_tile(reader.npc_spatial[index].tile), site.rift) > 16:
+            continue
         priority = (not name.startswith("enriched "), name.endswith("spring"))
-        found.append(HarvestTarget(priority, dx * dx + dy * dy, npc.instance_id, index))
+        found.append(HarvestTarget(priority, squared, reader.npcs[index].instance_id, index))
     return sorted(found)
 
 
-class Game:
+class ForegroundGame:
     """Pause on focus loss and stop on F12, stale state or session changes."""
 
-    def __init__(self, reader, surface, deadline):
+    def __init__(self, reader, deadline):
         self.reader = reader
-        self.surface = surface
         self.deadline = deadline
         self.recover_at = float("inf")
         self.identity = reader.info.pid, reader.info.process_creation_time
@@ -201,7 +237,7 @@ class Game:
         if self.pressed(STOP_KEY) < 0:
             raise StopRequestedError("F12 stop requested")
         if time.monotonic() >= self.deadline:
-            raise RuntimeError("Session time limit reached")
+            raise SessionLimitError("Session time limit reached")
 
     def _focused(self):
         window = self.foreground()
@@ -241,7 +277,7 @@ class Game:
             self._check()
             time.sleep(min(STOP_POLL, max(0, end - time.monotonic())))
 
-    def refresh(self):
+    def refresh(self, *, need_unlocks=False):
         """Pin sample ownership and reject incomplete data before every decision."""
         self._check()
         reader = self.reader
@@ -251,7 +287,7 @@ class Game:
             if (
                 bank_open(reader) is not None
                 and reader.lodestone_open is not None
-                and reader.lodestone_unlocks is not None
+                and (not need_unlocks or reader.lodestone_unlocks is not None)
             ):
                 break
             self.pause(0.04)
@@ -266,7 +302,6 @@ class Game:
             or reader.player.clock_stalled_ns > MAX_AGE_NS
             or (reader.player.variable(native.Variable.HEALTH) or 0) <= 0
             or not reader.position.valid
-            or not reader.divination_level
             or bank_open(reader) is None
             or reader.lodestone_open is None
         ):
@@ -281,14 +316,8 @@ class Game:
         if self.reader.position.plane:
             raise BlockedError("Walking and gathering require surface plane 0")
 
-    def _interface_key(self, name, *, bank=False):
-        self.refresh()
-        if bank_open(self.reader) != bank or self.reader.lodestone_open != (not bank):
-            raise BlockedError("Unexpected interface before " + name)
-        if bank and name not in ("Esc", "F4"):
-            raise BlockedError("Unexpected bank shortcut")
-        if not bank and name != "Esc":
-            require_lodestone(self.reader, name)
+    def _press(self, name, seconds, wait):
+        """Send a checked chord and release it even when the wait is interrupted."""
         _, translate = window_keyboard_layout(self.window)
         chord = resolve_layout_chord(name, translate)
         if any(
@@ -296,7 +325,7 @@ class Game:
             for key in (*USER_MODIFIERS, *MOUSE_BUTTONS, *(k.virtual_key for k in chord))
         ):
             raise BlockedError("Release held keys and mouse buttons")
-        self.keyboard.tap(chord, 0.07, self._check, self.pause)
+        self.keyboard.tap(chord, seconds, self._check, wait)
 
     def _project(self, tile, height, index=None):
         reader = self.reader
@@ -358,6 +387,31 @@ class Game:
             if result == native.Result.TARGET:
                 raise BlockedError("Projected target no longer available")
             self.reader.check_result(result)
+
+
+class Game(ForegroundGame):
+    """Divination travel, banking, harvesting and conversion."""
+
+    def __init__(self, reader, surface, deadline):
+        super().__init__(reader, deadline)
+        self.surface = surface
+
+    def refresh(self):
+        """Also require the Divination skill read and retry missing unlocks."""
+        tile = super().refresh(need_unlocks=True)
+        if not self.reader.divination_level:
+            raise RuntimeError("Divination base level unavailable")
+        return tile
+
+    def _interface_key(self, name, *, bank=False):
+        self.refresh()
+        if bank_open(self.reader) != bank or self.reader.lodestone_open != (not bank):
+            raise BlockedError("Unexpected interface before " + name)
+        if bank and name not in ("Esc", "F4"):
+            raise BlockedError("Unexpected bank shortcut")
+        if not bank and name != "Esc":
+            require_lodestone(self.reader, name)
+        self._press(name, 0.07, self.pause)
 
     def close_network(self):
         """Dismiss a verified open map before resuming on foot at a colony."""
@@ -593,7 +647,7 @@ class Game:
                 ):
                     break
                 new = self._project(None, offset, index)
-                if new and math.dist(point, new) <= 10:
+                if new and math.dist(point, new) <= MAX_DRIFT_PIXELS:
                     print(
                         "Harvesting",
                         native.decode_text(self.reader.npcs[index].name),

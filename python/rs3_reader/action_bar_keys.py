@@ -1,4 +1,4 @@
-"""Resolve ability and prayer keybinds from the DLL's decoded action bars.
+"""Resolve ability, prayer and item keybinds from the DLL's decoded action bars.
 
 The DLL decodes each displayed action-bar slot from server variables: a packed (content type,
 content id) and a raw game key code. This module turns those into displayed key labels, so a
@@ -23,7 +23,9 @@ from dataclasses import dataclass
 
 # enum rs3_action_bar_flags in include/rs3/interface.h.
 BAR_PACKED_KNOWN = 2
+BAR_ITEM_KNOWN = 8
 BAR_KEY_KNOWN = 64
+BAR_MODIFIER_KNOWN = 128
 UNBOUND_KEY = 255
 FUNCTION_KEY_FIRST_CODE = 3
 FUNCTION_KEY_COUNT = 12
@@ -76,6 +78,47 @@ def key_label(key_code):
     if key_code == UNBOUND_KEY:
         return None
     return GAME_KEY_LABELS.get(key_code)
+
+
+def plain_item_binding(reader, item_id):
+    """Find a unique plain item key across displayed bars configured without modifiers.
+
+    The client can omit modifier data. Reject explicit modifiers and base-key collisions.
+    Copy the slot coordinates so callers can compare them across samples.
+    """
+    slots = reader.action_bar[: reader.interface_info.action_bar_count]
+    copies = [entry for entry in slots if entry.flags & BAR_ITEM_KNOWN and entry.item_id == item_id]
+    # A second preset may still show the same fish in an explicitly unbound slot.
+    matches = [
+        entry
+        for entry in copies
+        if not entry.flags & BAR_KEY_KNOWN or entry.key_code != UNBOUND_KEY
+    ]
+    if not matches and copies:
+        raise ValueError(f"Unbound on bar {copies[0].display_bar} slot {copies[0].slot}")
+    if len(matches) != 1:
+        raise ValueError(f"Expected one bound slot for item {item_id}, found {len(matches)}")
+    slot = matches[0]
+    label = key_label(slot.key_code) if slot.flags & BAR_KEY_KNOWN else None
+    if not label or (slot.flags & BAR_MODIFIER_KNOWN and slot.modifier_code):
+        raise ValueError(f"Plain key unavailable on bar {slot.display_bar} slot {slot.slot}")
+    if any(
+        entry.preset_bar
+        and entry.flags & BAR_KEY_KNOWN
+        and entry.key_code == slot.key_code
+        and (entry.display_bar, entry.slot) != (slot.display_bar, slot.slot)
+        for entry in slots
+    ):
+        raise ValueError(f"Multiple displayed slots use {label}")
+    return SlotBinding(
+        slot.name.decode("utf-8", errors="replace"),
+        label,
+        slot.display_bar,
+        slot.preset_bar,
+        slot.slot,
+        slot.key_code,
+        slot.modifier_code,
+    )
 
 
 def displayed_bindings(reader):

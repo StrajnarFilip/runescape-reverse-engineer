@@ -1,0 +1,326 @@
+"""Replay fishing snapshots without a client, cache files or desktop input."""
+
+import unittest
+from collections import Counter
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from rs3_reader import native
+from rs3_reader.action_bar_keys import BAR_ITEM_KNOWN, BAR_KEY_KNOWN
+from rs3_reader.divination_live import (
+    NPC_PRIMARY,
+    REQUIRED_POSE,
+    WALK,
+    StopRequestedError,
+)
+from rs3_reader.fishing import (
+    ANCHOVIES,
+    AREA_RADIUS,
+    COAST,
+    FEATHER,
+    FISHING_BAIT,
+    PIKE,
+    RIVER,
+    SALMON,
+    SHRIMPS,
+    SPOT_RADIUS,
+    TROUT,
+    FishingGame,
+    area_at,
+    drop_binding,
+    fishing_plan,
+    nearby,
+    primary_method,
+)
+from rs3_reader.rotation_keys import KEYS, KeyboardBackend
+
+
+class ArchiveFixture:
+    """Minimal synthetic definitions, including a secondary option."""
+
+    def read_file(self, config, shift):
+        return {
+            1: b"\x0c\x01\x1eLure\0\x20Bait\0",
+            2: b"\x5d\x1eBait\0",
+            3: b"\x7f\0\0\x1eNet\0",
+            4: b"\x1eHarpoon\0\x20Net\0",
+            5: b"\x1eNet",
+            6: b"\xff\x1eLure\0",
+        }[config]
+
+
+def fixture(origin=(3107, 3433)):
+    reader = SimpleNamespace(
+        position=native.Position(1, *origin, 0),
+        fishing_level=54,
+        info=native.Info(),
+        spatial=native.SpatialInfo(),
+        npcs=(native.NPC * 4)(),
+        npc_spatial=(native.ActorSpatial * 4)(),
+        inventory_info=native.InventoryInfo(),
+        items=(native.Item * native.BACKPACK_SLOT_COUNT)(),
+        interface_info=native.InterfaceInfo(),
+        action_bar=(native.ActionBarSlot * 4)(),
+        interfaces=[native.InterfaceObservation(4, 0, 517, 0)],
+        lodestone_open=False,
+    )
+    player = reader.spatial.player
+    player.valid_mask = REQUIRED_POSE | native.SpatialFlags.TARGET
+    player.target_runtime_id = -1
+    reader.info.npc_count = reader.spatial.npc_count = 2
+    for index, (config, offset) in enumerate(((1, 5), (2, 1), (3, 2), (4, 1))):
+        npc, pose = reader.npcs[index], reader.npc_spatial[index]
+        npc.name, npc.config_id = b"Fishing spot", config
+        npc.flags = native.NPCFlags.NAME | native.NPCFlags.CONFIG
+        npc.instance_id = pose.instance_id = index + 10
+        npc.runtime_id = pose.runtime_id = index + 100
+        pose.valid_mask = REQUIRED_POSE
+        pose.tile = native.Position(1, origin[0] + offset, origin[1], 0)
+    reader.interface_info.interface_count = 1
+    reader.interface_info.action_bar_count = 3
+    for index, fish in enumerate((PIKE, TROUT, SHRIMPS)):
+        slot = reader.action_bar[index]
+        slot.flags = BAR_KEY_KNOWN | BAR_ITEM_KNOWN
+        slot.display_bar, slot.preset_bar, slot.slot = 3, 6, 9 + index
+        slot.item_id, slot.key_code = fish.item, 18 + index
+    reader.inventory_info.flags = native.InventoryFlags.BACKPACK_READ
+    reader.inventory_info.backpack_count = len(reader.items)
+    for index, item in enumerate(reader.items):
+        item.container_id, item.slot, item.item_id = native.Container.BACKPACK, index, -1
+        item.quantity = 1
+    reader.items[0].item_id, reader.items[1].item_id = FISHING_BAIT, FEATHER
+    return reader
+
+
+class FishingTests(unittest.TestCase):
+    def setUp(self):
+        self.reader = fixture()
+        self.archive = ArchiveFixture()
+        self.counts = Counter({FEATHER: 50, FISHING_BAIT: 30})
+        game = self.game = FishingGame.__new__(FishingGame)
+        game.reader, game.archive = self.reader, self.archive
+        game.keep, game.requested, game.previous = False, "auto", None
+        game.refresh = Mock()
+        game._project = Mock(return_value=(250, 400))
+        game._hover = Mock(return_value=NPC_PRIMARY)
+        game._click = Mock()
+        game.pause = Mock(side_effect=StopRequestedError)
+
+    def test_only_primary_option_and_known_header(self):
+        self.assertEqual(
+            [primary_method(self.archive, value) for value in range(1, 8)],
+            ["lure", "bait", "net", None, None, None, None],
+        )
+
+    def test_nearest_tile_across_methods_and_explicit_filter(self):
+        spots = nearby(self.reader, self.archive)
+        self.assertEqual([s.method for s in spots], ["bait", "lure"])
+        self.assertEqual(fishing_plan(spots, self.counts, "auto", 25), (spots, RIVER))
+        self.assertEqual(fishing_plan(spots, self.counts, "lure", 25), (spots[1:], RIVER))
+        self.counts[FISHING_BAIT] = 0
+        self.assertEqual(fishing_plan(spots, self.counts, "auto", 25), (spots[1:], RIVER))
+        with self.assertRaisesRegex(RuntimeError, "supplies"):
+            fishing_plan(spots, self.counts, "bait", 25)
+        with self.assertRaisesRegex(RuntimeError, "No net"):
+            fishing_plan(spots, self.counts, "net", 25)
+
+    def test_requirements_by_water_and_fallback_to_unlocked_spot(self):
+        river = nearby(self.reader, self.archive)
+        coast_reader = fixture((3239, 3146))
+        coast_reader.info.npc_count = coast_reader.spatial.npc_count = 3
+        coast = nearby(coast_reader, self.archive)
+        self.assertEqual([s.minimum for s in river], [25, 20])
+        self.assertEqual(river[0].catches(24), ())
+        self.assertEqual(river[0].catches(25), (PIKE,))
+        self.assertEqual(river[1].catches(19), ())
+        self.assertEqual(river[1].catches(20), (TROUT,))
+        self.assertEqual(river[1].catches(29), (TROUT,))
+        self.assertEqual(river[1].catches(30), (TROUT, SALMON))
+        self.assertEqual([s.minimum for s in coast], [5, 1])
+        for spots, threshold, fish in ((river, 25, RIVER), (coast, 5, COAST)):
+            self.assertEqual(
+                fishing_plan(spots, self.counts, "auto", threshold - 1), (spots[1:], fish)
+            )
+            self.assertEqual(fishing_plan(spots, self.counts, "auto", threshold), (spots, fish))
+            with self.assertRaisesRegex(RuntimeError, "too low"):
+                fishing_plan(spots, self.counts, "bait", threshold - 1)
+            self.assertEqual(
+                fishing_plan(spots, self.counts, "auto", spots[1].minimum), (spots[1:], fish)
+            )
+
+    def test_unknown_level_and_underlevel_never_act(self):
+        for level in (None, 0, 19):
+            self.reader.fishing_level = level
+            with self.assertRaisesRegex(RuntimeError, "Fishing"):
+                self.game.train()
+        self.game._hover.assert_not_called()
+        self.game._click.assert_not_called()
+
+    def test_area_uses_spot_with_inclusive_radius_and_rejects_ambiguity(self):
+        self.assertEqual(area_at((3108 + AREA_RADIUS, 3433)), RIVER)
+        self.assertIsNone(area_at((3108 + AREA_RADIUS, 3434)))
+        self.assertIsNone(area_at((100, 100)))
+        areas = (((10, 10), RIVER), ((20, 20), COAST))
+        with patch("rs3_reader.fishing.FISHING_AREAS", areas):
+            self.assertIsNone(area_at((15, 15)))
+
+    def test_recheck_level_after_hover(self):
+        spots, _, _ = self.game.observe()
+
+        def drain(point):
+            self.reader.fishing_level = 19
+            return NPC_PRIMARY
+
+        self.game._hover.side_effect = drain
+        self.assertIsNone(self.game.cast(spots))
+        self.game._click.assert_not_called()
+
+    def test_net_with_no_supplies_does_not_drop_river_fish(self):
+        reader = self.game.reader = fixture((3239, 3146))
+        reader.info.npc_count = reader.spatial.npc_count = 4
+        reader.items[0].item_id, reader.items[1].item_id = PIKE.item, -1
+        self.game.drop = Mock()
+        with self.assertRaises(StopRequestedError):
+            self.game.train()
+        self.assertEqual(self.game.drops, COAST)
+        self.game.drop.assert_not_called()
+        self.game._click.assert_called_once_with((250, 400), 12)
+
+    def test_net_drops_by_live_keys_while_target_stays_active(self):
+        reader = self.game.reader = fixture((3239, 3146))
+        reader.info.npc_count = reader.spatial.npc_count = 3
+        reader.spatial.player.target_runtime_id = 102
+        reader.spatial.player.target_kind = native.SpatialTargetKind.NPC
+        reader.interface_info.action_bar_count = 4
+        for index, fish in enumerate((SHRIMPS, ANCHOVIES)):
+            slot = reader.action_bar[2 + index]
+            slot.item_id = fish.item
+            slot.key_code = 17 - index
+            slot.flags = BAR_KEY_KNOWN | BAR_ITEM_KNOWN
+            slot.display_bar, slot.preset_bar, slot.slot = 1, 1, 2 - index
+            reader.items[2 + index].item_id = fish.item
+        reader.items[4].item_id = PIKE.item
+        presses = []
+
+        def drop(key, seconds, hold):
+            presses.append(key)
+            reader.items[{"2": 2, "1": 3}[key]].item_id = -1
+            hold(seconds)
+
+        self.game._press = drop
+        self.game.pause.side_effect = [None, None, StopRequestedError]
+        with self.assertRaises(StopRequestedError):
+            self.game.train()
+        self.assertEqual(presses, ["2", "1"])
+        self.game._click.assert_not_called()
+        self.assertEqual(reader.items[4].item_id, PIKE.item)
+
+    def test_refuse_before_input_even_with_fish_present(self):
+        reader = self.reader
+        reader.items[2].item_id = TROUT.item
+        reader.npcs[0].name = b"Fishing spot guide"
+        reader.npc_spatial[1].tile.x = reader.position.x + SPOT_RADIUS + 1
+        self.game.drop = Mock()
+        with self.assertRaisesRegex(RuntimeError, "No supported"):
+            self.game.train()
+        self.game._hover.assert_not_called()
+        self.game._click.assert_not_called()
+        self.game.drop.assert_not_called()
+
+    def test_stale_mismatched_and_wrong_plane_spots(self):
+        reader = self.reader
+        reader.npc_spatial[0].instance_id += 1
+        reader.npc_spatial[1].tile.plane = 1
+        self.assertFalse(nearby(reader, self.archive))
+        reader.npc_spatial[1].tile.plane = 0
+        reader.spatial.sample_sequence += 1
+        self.assertFalse(nearby(reader, self.archive))
+
+    def test_refuse_walk_hover_moved_spot_and_camera_drift(self):
+        game = self.game
+        game.requested = "bait"
+        spots, _, _ = game.observe()
+        game._hover.return_value = WALK
+        self.assertIsNone(game.cast(spots))
+        game._hover.return_value = NPC_PRIMARY
+        game._project.side_effect = [(250, 400), (300, 400)] * 3
+        self.assertIsNone(game.cast(spots))
+        game._project.side_effect = None
+
+        def move(point):
+            self.reader.npc_spatial[1].tile.y += 1
+            return NPC_PRIMARY
+
+        game._hover.side_effect = move
+        self.assertIsNone(game.cast(spots))
+        game._click.assert_not_called()
+
+    def test_full_start_clicks_before_drop_and_does_not_wait(self):
+        for item in self.reader.items[2:]:
+            item.item_id = PIKE.item
+        events = []
+        self.game._click.side_effect = lambda point, instance: events.append(instance)
+
+        def drop(fish, count):
+            events.append((fish, count))
+            raise StopRequestedError
+
+        self.game.drop = drop
+        with self.assertRaises(StopRequestedError):
+            self.game.train()
+        self.assertEqual(events, [11, (PIKE, 26)])
+        self.game.pause.assert_not_called()
+
+    def test_keep_full_includes_unrelated_items_and_stacks(self):
+        self.game.keep = True
+        self.reader.items[0].quantity = 500
+        for item in self.reader.items[2:]:
+            item.item_id = 100
+        self.game.train()
+        self.game._click.assert_not_called()
+
+    def test_active_target_avoids_reclick_then_reselects_when_gone(self):
+        player = self.reader.spatial.player
+        player.target_runtime_id, player.target_kind = 101, native.SpatialTargetKind.NPC
+        with self.assertRaises(StopRequestedError):
+            self.game.train()
+        self.game._click.assert_not_called()
+        self.reader.info.npc_count = 1
+        with self.assertRaises(StopRequestedError):
+            self.game.train()
+        self.game._click.assert_called_once_with((250, 400), 10)
+
+    def test_key_release_on_remap_or_lost_spots(self):
+        game = self.game
+        game.window, game.pressed, game._check = 1, lambda key: 0, Mock()
+        game.keyboard = KeyboardBackend()
+        game.keyboard.event = Mock()
+        self.reader.items[2].item_id = TROUT.item
+        with patch(
+            "rs3_reader.divination_live.window_keyboard_layout",
+            return_value=(0, lambda key: KEYS["4"].scan_code),
+        ):
+            for change in ("remap", "lost"):
+                self.reader.action_bar[1].key_code = 19
+                game.observe()
+
+                def interrupt(seconds, change=change):
+                    if change == "remap":
+                        self.reader.action_bar[1].key_code = 32
+                    else:
+                        self.reader.info.npc_count = 0
+
+                game.pause.side_effect = interrupt
+                with self.assertRaisesRegex(RuntimeError, "Binding changed|No supported"):
+                    game.drop(TROUT, 1)
+                self.assertFalse(game.keyboard.held)
+                self.assertEqual(game.keyboard.event.call_args.args[:2], (KEYS["4"], False))
+
+    def test_stop_key_is_never_used_for_drops(self):
+        self.reader.action_bar[1].key_code = 14
+        with self.assertRaisesRegex(RuntimeError, "F12"):
+            drop_binding(self.reader, TROUT)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -28,6 +28,7 @@ static void failed_sample_clears_every_field(void)
     assert(rs3_snapshot_lodestone_unlocks(snapshot) == RS3_LODESTONE_DRAYNOR);
     assert(snapshot->player.valid_variables != 0);
     assert(rs3_snapshot_divination_base_level(snapshot) == 54);
+    assert(rs3_snapshot_fishing_base_level(snapshot) == 32);
 
     fixture_put_u64(test_fixture, FIXTURE_CLIENT + LAYOUT_STATE_POINTER_OFFSET, 0);
     assert(rs3_sample(test_fixture->context, snapshot) == RS3_OK);
@@ -35,6 +36,7 @@ static void failed_sample_clears_every_field(void)
     assert(snapshot->info.reason == RS3_READ_FAILED);
     assert(snapshot->player.valid_variables == 0);
     assert(rs3_snapshot_divination_base_level(snapshot) == 0);
+    assert(rs3_snapshot_fishing_base_level(snapshot) == 0);
     assert(rs3_snapshot_lodestone_unlocks(snapshot) == -1);
     assert(snapshot->info.npc_count == 0 && snapshot->info.hit_count == 0);
     assert(test_fixture->context->hit_event_sequence == 1);
@@ -154,6 +156,7 @@ static void check_compatibility_profile(const client_profile *profile)
     assert(snapshot->player.raw_variables[RS3_HEALTH] == 8700);
     assert(snapshot->player.prayer_base_level == 84);
     assert(rs3_snapshot_divination_base_level(snapshot) == 54);
+    assert(rs3_snapshot_fishing_base_level(snapshot) == 32);
     assert(snapshot->info.npc_count == 1 && snapshot->npcs[0].health_current == 326);
     assert(rs3_snapshot_position(snapshot, &position, 4) == RS3_E_ABI);
     assert(rs3_snapshot_position(snapshot, &position, sizeof position) == RS3_OK);

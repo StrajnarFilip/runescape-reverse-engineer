@@ -7,8 +7,9 @@
 
 /** Skill indices in the client's skill array. */
 #define PRAYER_SKILL_INDEX        5u
+#define FISHING_SKILL_INDEX       10u
 #define DIVINATION_SKILL_INDEX    25u
-#define MAX_DIVINATION_LEVEL      99
+#define MAX_GATHERING_LEVEL       99
 #define MIN_SKILL_LEVEL           1
 #define MAX_SKILL_LEVEL           255
 #define MAX_LIFE_POINTS           1000000
@@ -31,6 +32,19 @@ static int variable_is_valid(const rs3_player *player, unsigned variable)
 static int variable_is_in_client_domain(unsigned variable)
 {
     return variable == RS3_GCD_CLIENT_START || variable == RS3_GCD_CLIENT_END;
+}
+
+/** A missing optional skill must leave the established player channel usable. */
+static int32_t gathering_base_level(rs3_context *context, uint64_t entries, uint32_t index)
+{
+    int32_t level;
+    uint64_t address = entries + index * LAYOUT_SKILL_STRIDE + LAYOUT_SKILL_BASE_LEVEL_OFFSET;
+    if (!memory_read(context, address, &level, sizeof level) || level < MIN_SKILL_LEVEL ||
+        level > MAX_GATHERING_LEVEL)
+    {
+        return 0;
+    }
+    return level;
 }
 
 int player_decode_statistics(rs3_context *context, uint64_t client_address, rs3_snapshot *snapshot)
@@ -78,16 +92,10 @@ int player_decode_statistics(rs3_context *context, uint64_t client_address, rs3_
     {
         return context_fail(context, RS3_READ_FAILED, "Invalid prayer base level");
     }
-    /* A missing optional skill must leave the established player channel usable. */
-    int32_t level;
-    uint64_t address = skill_entries + DIVINATION_SKILL_INDEX * LAYOUT_SKILL_STRIDE +
-                       LAYOUT_SKILL_BASE_LEVEL_OFFSET;
-    snapshot->divination_base_level = 0;
-    if (memory_read(context, address, &level, sizeof level) && level >= MIN_SKILL_LEVEL &&
-        level <= MAX_DIVINATION_LEVEL)
-    {
-        snapshot->divination_base_level = level;
-    }
+    snapshot->divination_base_level =
+        gathering_base_level(context, skill_entries, DIVINATION_SKILL_INDEX);
+    snapshot->fishing_base_level =
+        gathering_base_level(context, skill_entries, FISHING_SKILL_INDEX);
     return 1;
 }
 

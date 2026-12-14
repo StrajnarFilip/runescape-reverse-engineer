@@ -23,6 +23,7 @@ from .divination_live import (
     PointerMovedError,
     StopRequestedError,
     as_tile,
+    backpack_counts,
     bank_open,
     candidates,
     require_lodestone,
@@ -122,25 +123,8 @@ class Pack:
 
 def backpack(reader, site):
     """Validate all 28 physical slots and count both memory variants by item ID."""
-    info = reader.inventory_info
-    if not info.flags & native.InventoryFlags.BACKPACK_READ or (
-        info.backpack_count != native.BACKPACK_SLOT_COUNT
-    ):
-        raise RuntimeError("Backpack unavailable")
-    used = memories = energy = 0
-    for index, item in enumerate(reader.items[: info.backpack_count]):
-        if item.container_id != native.Container.BACKPACK or item.slot != index:
-            raise RuntimeError("Invalid backpack slot order")
-        if item.item_id < 0:
-            continue
-        if not item.quantity:
-            raise RuntimeError("Occupied slot with unknown quantity")
-        used += 1
-        if item.item_id in (site.memory, site.enriched):
-            memories += item.quantity
-        elif item.item_id == site.energy:
-            energy += item.quantity
-    return Pack(used, memories, energy)
+    used, counts = backpack_counts(reader)
+    return Pack(used, counts[site.memory] + counts[site.enriched], counts[site.energy])
 
 
 def needs_teleport(position, site, plane=0):

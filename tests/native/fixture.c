@@ -173,6 +173,9 @@ static void add_player(fixture *test_fixture, const client_profile *profile)
     fixture_add_block(test_fixture, FIXTURE_SKILL_ENTRIES, 26 * LAYOUT_SKILL_STRIDE);
     fixture_put_u32(
         test_fixture,
+        FIXTURE_SKILL_ENTRIES + 10 * LAYOUT_SKILL_STRIDE + LAYOUT_SKILL_BASE_LEVEL_OFFSET, 32);
+    fixture_put_u32(
+        test_fixture,
         FIXTURE_SKILL_ENTRIES + 25 * LAYOUT_SKILL_STRIDE + LAYOUT_SKILL_BASE_LEVEL_OFFSET, 54);
     fixture_put_u64(test_fixture, FIXTURE_CLIENT + LAYOUT_SKILLS_MANAGER_OFFSET,
                     FIXTURE_SKILLS_MANAGER);

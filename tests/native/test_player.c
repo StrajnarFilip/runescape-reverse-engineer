@@ -89,6 +89,25 @@ static void optional_divination_base_level(void)
     fixture_destroy(sample);
 }
 
+static void optional_fishing_base_level(void)
+{
+    const uint32_t fishing_index = 10;
+    fixture *sample = fixture_create();
+    uint64_t base = FIXTURE_SKILL_ENTRIES + fishing_index * LAYOUT_SKILL_STRIDE +
+                    LAYOUT_SKILL_BASE_LEVEL_OFFSET;
+    assert(rs3_snapshot_fishing_base_level(NULL) == 0);
+    fixture_put_u32(sample, base + sizeof(int32_t), 91);
+    for (uint32_t level = 0; level <= 100; level++)
+    {
+        fixture_put_u32(sample, base, level);
+        assert(fixture_decode(sample));
+        assert(rs3_snapshot_fishing_base_level(sample->snapshot) ==
+               (level <= 99 ? (int32_t)level : 0));
+        assert(rs3_snapshot_divination_base_level(sample->snapshot) == 54);
+    }
+    fixture_destroy(sample);
+}
+
 static void optional_lodestone_unlocks(void)
 {
     const uint32_t lodestone_varp = 3u;
@@ -125,6 +144,7 @@ int main(void)
 {
     RUN_TEST(optional_lodestone_unlocks);
     RUN_TEST(optional_divination_base_level);
+    RUN_TEST(optional_fishing_base_level);
     RUN_TEST(decodes_player_values_and_sparse_variables);
     RUN_TEST(rejects_unknown_profiles_cycles_and_mismatched_contexts);
     puts("PASS: player tests");

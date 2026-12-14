@@ -954,6 +954,7 @@ def _function_prototypes():
         "snapshot_client_version": (ctypes.c_char_p, [handle]),
         "snapshot_player": (i32, [handle, ctypes.POINTER(Player), u32]),
         "snapshot_divination_base_level": (i32, [handle]),
+        "snapshot_fishing_base_level": (i32, [handle]),
         "snapshot_lodestone_unlocks": (i32, [handle]),
         "snapshot_lodestone_open": (i32, [handle]),
         "snapshot_position": (i32, [handle, ctypes.POINTER(Position), u32]),
@@ -1089,6 +1090,7 @@ class Reader:
         self.hazards = (Hazard * MAX_HAZARDS)()
         self.player = Player()
         self.divination_level = None
+        self.fishing_level = None
         self.lodestone_unlocks = None
         self.lodestone_open = None
         self.position = Position()
@@ -1176,6 +1178,7 @@ class Reader:
         copy_array(library.rs3_snapshot_hazards, self.hazards)
         copy_record(library.rs3_snapshot_player, self.player)
         self.divination_level = library.rs3_snapshot_divination_base_level(snapshot) or None
+        self.fishing_level = library.rs3_snapshot_fishing_base_level(snapshot) or None
         unlocks = library.rs3_snapshot_lodestone_unlocks(snapshot)
         self.lodestone_unlocks = Lodestone(unlocks) if unlocks >= 0 else None
         network = library.rs3_snapshot_lodestone_open(snapshot)

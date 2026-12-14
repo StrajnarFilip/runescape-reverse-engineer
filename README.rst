@@ -9,6 +9,9 @@ Python. All project source, comments, interface text and documentation use Engli
 Current capabilities
 --------------------
 
+* `Fishing trainer <docs/fishing.rst>`_ for nearby Lure, Bait and small Net spots.
+  Run ``python fishing.py --check`` to see the level, nearest eligible spot and
+  fish shortcuts. ``python fishing.py`` enables fishing and automatic drops.
 * `Divination trainer <docs/divination.rst>`_ for the December Compatibility Mode
   client (``6b17ed95-1a90000``). Reads the base level, bank and Lodestone Network,
   finds walking routes from the current tile and uses opt-in foreground input.
