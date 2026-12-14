@@ -150,8 +150,8 @@ def _gold_control(pixels, width, x, y, radius):
     return count >= radius * radius
 
 
-def find_button(window, locate=home_button):
-    """Capture only the visible game client in memory. Return a physical desktop point."""
+def capture_client(window):
+    """Return transient BGRX pixels, dimensions and physical origin of the game client."""
     user = windows_library("user32")
     gdi = windows_library("gdi32")
     handle, integer = wintypes.HANDLE, ctypes.c_int
@@ -205,9 +205,15 @@ def find_button(window, locate=home_button):
             close(target)
         if source:
             release(window, source)
-    point = locate(pixels.raw, width, height)
+    return pixels.raw, width, height, (origin.x, origin.y)
+
+
+def find_button(window, locate=home_button):
+    """Locate a unique control on the current client and return its desktop coordinates."""
+    pixels, width, height, (left, top) = capture_client(window)
+    point = locate(pixels, width, height)
     if point is None:
         raise ButtonUnavailableError(
             f"Cannot uniquely locate {locate.__name__}. Keep it unobscured."
         )
-    return origin.x + point[0], origin.y + point[1]
+    return left + point[0], top + point[1]

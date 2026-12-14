@@ -31,11 +31,14 @@ from rs3_reader.fishing import (
     primary_method,
     travel_plan,
 )
+from rs3_reader.fishing_bar import SetupUnavailableError
 from rs3_reader.gathering import (
     NPC_PRIMARY,
+    RECOVERY_SECONDS,
     REQUIRED_POSE,
     WALK,
     BlockedError,
+    FocusLostError,
     StopRequestedError,
     as_tile,
 )
@@ -239,10 +242,10 @@ class FishingTests(unittest.TestCase):
         self.reader.position = native.Position(1, *VILLAGE.landing, 0)
         self.game.walk.side_effect = None
         with self.assertRaisesRegex(BlockedError, "Did not reach"):
-            self.game.train()
+            self.game._fish()
         self.reader.position = native.Position(1, *VILLAGE.bank, 0)
         with self.assertRaisesRegex(RuntimeError, "No supported"):
-            self.game.train()
+            self.game._fish()
         self.game._hover.assert_not_called()
         self.game._click.assert_not_called()
 
@@ -490,12 +493,14 @@ class FishingTests(unittest.TestCase):
         game._press = Mock()
         game.drop = Mock()
         with self.assertRaisesRegex(RuntimeError, "Unknown dialog"):
-            game.train()
+            game._fish()
         game._press.assert_not_called()
         self.reader.fishing_full_message = True
         with patch("rs3_reader.fishing.MESSAGE_CLOSE_SECONDS", 0):
             with self.assertRaisesRegex(RuntimeError, "stayed open"):
-                game.train()
+                game._fish()
+            with self.assertRaisesRegex(RuntimeError, "stayed open"):
+                game._fish()
         game._press.assert_called_once()
         self.assertEqual(game._press.call_args.args[0], "Esc")
         game._click.assert_not_called()
@@ -591,9 +596,169 @@ class FishingTests(unittest.TestCase):
         game.adjust_camera = Mock(return_value=True)
         game._hover.return_value = WALK
         with self.assertRaisesRegex(RuntimeError, "No fishing hover"):
-            game.train()
+            game._fish()
         self.assertEqual(game.adjust_camera.call_count, 2)
         game._click.assert_not_called()
+
+    def test_temporary_loss_of_all_spots_retries_without_early_click(self):
+        self.enable_travel()
+        game = self.game
+        self.reader.position = native.Position(1, *VILLAGE.bank, 0)
+        self.reader.info.npc_count = 0
+
+        def reappear(seconds):
+            if self.reader.info.npc_count:
+                raise StopRequestedError()
+            game._click.assert_not_called()
+            self.reader.info.npc_count = 2
+
+        game.pause.side_effect = reappear
+        with self.assertRaises(StopRequestedError):
+            game.train()
+        game._click.assert_called_once_with((250, 400), 11)
+        game.teleport.assert_not_called()
+
+    def test_stalled_target_recasts_then_uses_verified_lodestone(self):
+        self.enable_travel()
+        game = self.game
+        self.reader.position = native.Position(1, *VILLAGE.bank, 0)
+        player = self.reader.spatial.player
+        player.target_kind, player.target_runtime_id = native.SpatialTargetKind.NPC, 101
+        clock = SimpleNamespace(monotonic=lambda: self.now)
+        self.now = 0
+        game._focused, game._check_stop = lambda: True, Mock()
+        casts = []
+
+        def advance(seconds):
+            self.now += seconds
+            if self.now > 2 * RECOVERY_SECONDS + 1:
+                raise StopRequestedError()
+            game._check()
+
+        game.pause.side_effect = advance
+        game._click.side_effect = lambda *args: casts.append(self.now)
+        with patch("rs3_reader.gathering.time", clock), patch("rs3_reader.fishing.time", clock):
+            with self.assertRaises(StopRequestedError):
+                game.train()
+        self.assertEqual(len(casts), 2)
+        self.assertAlmostEqual(casts[0], RECOVERY_SECONDS, delta=0.25)
+        self.assertAlmostEqual(casts[1], 2 * RECOVERY_SECONDS, delta=0.5)
+        game.teleport.assert_called_once_with("E", VILLAGE.landing)
+        game.walk.assert_called_once_with(VILLAGE.bank, BANK_RADIUS)
+
+    def test_fish_gain_clears_escalation_and_unknown_dialog_waits_without_travel(self):
+        self.enable_travel()
+        game = self.game
+        game.keep = True
+        self.reader.position = native.Position(1, *VILLAGE.bank, 0)
+        game.observe()
+        game.site = VILLAGE
+        game.stalls, game.recast = 2, True
+        self.reader.fishing_full_message = None
+
+        def clear_dialog(seconds):
+            if self.reader.fishing_full_message is False:
+                raise StopRequestedError()
+            game._click.assert_not_called()
+            self.reader.fishing_full_message = False
+            self.reader.items[2].item_id = PIKE.item
+
+        game.pause.side_effect = clear_dialog
+        with self.assertRaises(StopRequestedError):
+            game.train()
+        self.assertEqual(game.stalls, 0)
+        self.assertFalse(game.recast)
+        game.teleport.assert_not_called()
+
+    def test_focus_loss_rechecks_location_and_supplies(self):
+        self.enable_travel()
+        game = self.game
+        game._hover.side_effect = [FocusLostError(), NPC_PRIMARY]
+
+        def resume():
+            game._click.assert_not_called()
+            self.reader.items[0].item_id = -1
+
+        game.wait_for_focus = Mock(side_effect=resume)
+        with self.assertRaises(StopRequestedError):
+            game.train()
+        game.wait_for_focus.assert_called_once()
+        game._click.assert_called_once_with((250, 400), 10)
+
+    def test_new_catch_gets_verified_key_before_first_drop(self):
+        game = self.game
+        self.reader.interface_info.action_bar_count = 0
+        self.reader.spatial.player.target_kind = native.SpatialTargetKind.NPC
+        self.reader.spatial.player.target_runtime_id = 101
+        caught = self.reader.items[2]
+        events = []
+
+        def catch(seconds):
+            if events:
+                raise StopRequestedError()
+            caught.item_id = PIKE.item
+            events.append("caught")
+
+        def assign(current, fish):
+            self.assertIs(current, game)
+            self.assertEqual(fish, PIKE)
+            self.reader.interface_info.action_bar_count = 1
+            events.append("assigned")
+
+        def press(name, seconds, wait):
+            events.append(name)
+            caught.item_id = -1
+
+        game.pause.side_effect = catch
+        game._press = press
+        with patch("rs3_reader.fishing.setup_drop_key", side_effect=assign):
+            with self.assertRaises(StopRequestedError):
+                game.train()
+        self.assertEqual(events, ["caught", "assigned", "3"])
+        game._click.assert_not_called()
+
+    def test_unconfirmed_key_is_not_spammed_while_waiting_for_a_late_decrease(self):
+        game = self.game
+        self.reader.items[2].item_id = PIKE.item
+        game._press = Mock()
+        game.observe()
+        with patch("rs3_reader.fishing.DROP_SETTLE_SECONDS", 0):
+            with self.assertRaisesRegex(SetupUnavailableError, "No pike decrease"):
+                game.drop(PIKE, 1)
+        with self.assertRaisesRegex(SetupUnavailableError, "Waiting"):
+            game._ensure_drop_key(PIKE)
+        game._press.assert_called_once()
+        self.reader.items[2].item_id = -1
+        game.observe()
+        self.assertIsNone(game.unconfirmed_drop)
+
+    def test_blocked_setup_waits_across_two_minutes_without_travelling_or_pressing(self):
+        self.enable_travel()
+        game = self.game
+        game._press = Mock()
+        self.reader.items[2].item_id = PIKE.item
+        game._check_stop, game._focused = Mock(), lambda: True
+        self.now = 0
+        clock = SimpleNamespace(monotonic=lambda: self.now)
+
+        def advance(seconds):
+            self.now += seconds
+            if self.now > 2 * RECOVERY_SECONDS + 4:
+                raise StopRequestedError()
+            game._check()
+
+        game.pause.side_effect = advance
+        with patch("rs3_reader.gathering.time", clock), patch("rs3_reader.fishing.time", clock):
+            with patch.object(
+                game, "_ensure_drop_key", side_effect=SetupUnavailableError("locked")
+            ):
+                with self.assertRaises(StopRequestedError):
+                    game.train()
+        game.teleport.assert_not_called()
+        game.walk.assert_not_called()
+        game._press.assert_not_called()
+        game._click.assert_not_called()
+        self.assertEqual(game.stalls, 0)
 
     def test_key_release_on_remap_or_lost_spots(self):
         game = self.game

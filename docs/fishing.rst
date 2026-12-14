@@ -22,9 +22,10 @@ An action already accepted by the client can continue.
   or ``--method net`` also stays local.
 * ``--no-camera`` keeps the current angle. By default the trainer can use
   the Up and Right arrows when all eligible spots fail the hover checks.
+* ``--no-setup`` requires existing fish bindings and disables automatic
+  placement on the action bar. ``--keep`` disables both placement and drops.
 * ``--pid ID`` selects a client. ``--duration SECONDS`` includes pauses.
-  The trainer stops after 60 foreground seconds without progress. Reaching
-  a landing, getting closer to the bank and catching fish count as progress.
+  The trainer starts recovery after 60 foreground seconds without progress.
 * With ``PYTHONPATH=python``, ``python -m rs3_reader.fishing`` only inspects.
   Use ``--run`` with the module to enable input.
 
@@ -105,15 +106,30 @@ then checks the backpack, level and nearest spots again and calculates new
 screen positions. It leaves an active catch alone. The new angle stays in
 place. See the `shared camera settings <divination.rst#camera-movement-in-a-crowded-colony>`_.
 
-Plain drop keys
----------------
+Automatic drop key setup
+------------------------
 
-Assign each raw fish to a unique, unmodified letter, digit or F1–F11 key on
-a displayed action bar. The script looks up the item ID each time, so moving
-a fish or changing its key requires no code edits. The client can omit
-modifier information. Do not assign chords. F12 is reserved for stopping.
-The check output shows backpack counts as a proxy for icon availability.
-It does not read the rendered highlight.
+Use plain letters, digits or F1–F11 on displayed bars. F12 stops the trainer.
+The trainer uses an existing fish binding first. For automatic placement,
+leave an unused plain shortcut on the **unlocked horizontal main bar**.
+Keep the gold Revolution frame and the English **Backpack** panel with
+four columns and seven rows visible. Other layouts can still use existing
+fish bindings. The trainer never changes keyboard settings.
+
+When an eligible fish first appears in the backpack without a binding,
+the reader checks the active preset, slot contents, key and modifier data.
+It skips occupied slots, unknown keys or modifiers, conflicts and F12.
+The script checks the visible cell as well, since never-used slots can
+have no stored value. It locates the backpack grid and action bar in a
+transient client capture, checks the item hover, then drags the fish.
+It verifies the new item ID, preset, slot and shortcut before dropping.
+The assigned fish stays on the bar across runs.
+
+The trainer waits if the interface is obscured, locked or unsupported.
+After one unconfirmed drag per fish it waits for a verified binding.
+You can place the fish yourself while it waits. ``--check`` reports candidate
+keys without dragging, and infers icon availability from backpack counts.
+The client can omit modifier information for existing bindings. Avoid chords.
 
 When the backpack fills, the game can block action-bar keys with the message
 "You can't carry any more fish." The trainer checks the live dialog text
@@ -127,11 +143,36 @@ leaves the warning and fish alone.
 After clicking, the trainer can drop fish while the character moves or fishes.
 It checks only fish from the local water type. A short press handles a single
 fish. A batch hold lasts up to three seconds, with repeated checks of the
-spot, bar and remaining quantity. Missing or conflicting keys, a changed
-binding during a hold, or no decrease in the chosen fish stop the run.
+spot, bar and remaining quantity.
+
+Recovery
+--------
+
+Temporary loss of spots during a run, an interrupted click or failed hovers
+trigger a fresh observation. Local mode still refuses to start without a
+nearby spot. After a minute without progress the trainer checks the route
+and recasts even if the old NPC remains selected. After a second stalled
+minute it can use the verified destination lodestone and walk back.
+Local mode never teleports. Reaching a landing and moving closer to the
+bank restart the timer. A fish gain clears the accumulated stalls.
+
+An unclear dialog or unavailable drop setup pauses input for rechecks
+instead of triggering travel. If a drop key has no effect, the trainer
+waits for the count to fall or the binding to change before using it again.
+Only the exact full-backpack warning gets
+Escape, once per opening. Lost focus pauses the progress clock. F12 and
+the session limit remain active. Invalid client data, missing supplies or
+a binding change during a held key can still stop the run.
 
 Evidence
 --------
+
+On the level 5 account a live Bait cast produced a raw sardine. The trainer
+matched the backpack Use hover (action 25) and placed item 327 in main
+preset 10 slot 4. The reader confirmed the existing plain 4 key and the
+original contents of slots 1–3. The test left the catches in the backpack.
+The live check used a 150% layout. Offline fixtures exercise the slot
+detector at 100%, 150% and 200% and simulate stalled catches and recovery.
 
 The installed cache maps Edgeville object 69834 and Lumbridge object 69836
 to group 69 definitions 33 and 35, respectively. They select VarPlayer 3

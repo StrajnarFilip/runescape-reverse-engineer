@@ -21,11 +21,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-# enum rs3_action_bar_flags in include/rs3/interface.h.
+# enum rs3_action_bar_flags and rs3_interface_reason in include/rs3/interface.h.
+BAR_PRESET_KNOWN = 1
 BAR_PACKED_KNOWN = 2
+BAR_OBJECT_KNOWN = 4
 BAR_ITEM_KNOWN = 8
 BAR_KEY_KNOWN = 64
 BAR_MODIFIER_KNOWN = 128
+UI_NOT_SET = 2
+MAIN_BAR = 1
+MAIN_BAR_SIZE = 14
 UNBOUND_KEY = 255
 FUNCTION_KEY_FIRST_CODE = 3
 FUNCTION_KEY_COUNT = 12
@@ -78,6 +83,48 @@ def key_label(key_code):
     if key_code == UNBOUND_KEY:
         return None
     return GAME_KEY_LABELS.get(key_code)
+
+
+def empty_main_slots(reader, item_id):
+    """Return possible plain-key destinations. Each also needs a visible empty cell."""
+    slots = reader.action_bar[: reader.interface_info.action_bar_count]
+    main = [s for s in slots if s.display_bar == MAIN_BAR]
+    if {s.slot for s in main} != set(range(1, MAIN_BAR_SIZE + 1)) or len(main) != MAIN_BAR_SIZE:
+        return []
+    preset = main[0].preset_bar
+    if not preset or any(s.preset_bar != preset or not s.flags & BAR_PRESET_KNOWN for s in main):
+        return []
+    displayed = [s for s in slots if s.preset_bar]
+    for slot in displayed:
+        if not slot.flags & BAR_KEY_KNOWN:
+            return []
+        if slot.display_bar != MAIN_BAR and slot.preset_bar == preset:
+            return []
+        if slot.flags & BAR_ITEM_KNOWN and slot.item_id == item_id and slot.key_code != UNBOUND_KEY:
+            # A conflicting or modified mapping needs attention, never another copy.
+            return []
+    choices = []
+    for slot in main:
+        label = key_label(slot.key_code)
+        if not label or label == "F12" or not slot.flags & BAR_MODIFIER_KNOWN or slot.modifier_code:
+            continue
+        if sum(s.key_code == slot.key_code for s in displayed) != 1:
+            continue
+        # A never-populated slot can have no server variable. READ_FAILED and
+        # unknown packed contents must never be treated as vacant.
+        if slot.flags & BAR_ITEM_KNOWN or slot.item_id >= 0:
+            continue
+        if slot.flags & BAR_PACKED_KNOWN:
+            if slot.raw_packed or slot.content_type or slot.content_id:
+                continue
+        elif slot.reason != UI_NOT_SET:
+            continue
+        if slot.flags & BAR_OBJECT_KNOWN and slot.raw_object > 0:
+            continue
+        choices.append(
+            SlotBinding("", label, MAIN_BAR, preset, slot.slot, slot.key_code, slot.modifier_code)
+        )
+    return sorted(choices, key=lambda binding: binding.slot)
 
 
 def plain_item_binding(reader, item_id):

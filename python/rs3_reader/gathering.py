@@ -13,6 +13,9 @@ from . import native
 from .rotation_keys import (
     KEYS,
     USER_MODIFIERS,
+    Input,
+    InputData,
+    MouseInput,
     SendInputBackend,
     bind,
     resolve_layout_chord,
@@ -38,6 +41,11 @@ WALK, NPC_PRIMARY = 23, 9
 MAX_DRIFT_PIXELS = 10
 HOVER_DELAY = 0.18
 MOUSE_BUTTONS = (1, 2, 4)
+INPUT_MOUSE = 0
+LEFT_DOWN, LEFT_UP = 0x0002, 0x0004
+DRAG_START_SECONDS = 0.16
+DRAG_ENTER_SECONDS = 0.12
+DRAG_OFFSET_PIXELS = 8
 DPI_PER_MONITOR_V2 = -4
 REQUIRED_CAMERA = (
     native.CameraFlags.MATRIX | native.CameraFlags.VIEWPORT | native.CameraFlags.PHYSICAL_ORIGIN
@@ -183,6 +191,9 @@ class ForegroundGame:
         self.pressed = bind(user, "GetAsyncKeyState", ctypes.c_short, [ctypes.c_int])
         self.move = bind(user, "SetCursorPos", wintypes.BOOL, [ctypes.c_int, ctypes.c_int])
         self.cursor = bind(user, "GetCursorPos", wintypes.BOOL, [ctypes.POINTER(wintypes.POINT)])
+        self.send_input = bind(
+            user, "SendInput", wintypes.UINT, [wintypes.UINT, ctypes.POINTER(Input), ctypes.c_int]
+        )
         self.dpi = bind(user, "SetThreadDpiAwarenessContext", ctypes.c_void_p, [ctypes.c_void_p])
         self.click = bind(
             reader.library,
@@ -448,9 +459,7 @@ class ForegroundGame:
         self.refresh()
         if not interface:
             self._free()
-        cursor = wintypes.POINT()
-        if not self.cursor(ctypes.byref(cursor)) or (cursor.x, cursor.y) != point:
-            raise PointerMovedError("Pointer moved during targeting")
+        self._require_cursor(point)
         pointer = self.reader.pointer_walk
         if (
             not pointer.valid
@@ -459,6 +468,45 @@ class ForegroundGame:
         ):
             return None
         return pointer.action
+
+    def _require_cursor(self, point):
+        cursor = wintypes.POINT()
+        if not self.cursor(ctypes.byref(cursor)) or (cursor.x, cursor.y) != point:
+            raise PointerMovedError("Pointer moved during targeting")
+
+    def _left_button(self, flag):
+        event = Input(INPUT_MOUSE, InputData(mouse=MouseInput(flags=flag)))
+        if self.send_input(1, ctypes.byref(event), ctypes.sizeof(event)) != 1:
+            raise OSError("Mouse button event rejected")
+
+    def _drag(self, source, destination, validate):
+        """Start inside a verified item and release only after checking the destination again."""
+        self._check()
+        self._require_cursor(source)
+        if any(self.pressed(key) < 0 for key in (*MOUSE_BUTTONS, *USER_MODIFIERS)):
+            raise BlockedError("Release held keys and mouse buttons")
+        try:
+            self._left_button(LEFT_DOWN)
+            self.pause(DRAG_START_SECONDS)
+            previous = source
+            # Start the drag within the source cell. Jump directly to the target
+            # so a stop never deliberately releases over the game world en route.
+            for point in ((source[0] + DRAG_OFFSET_PIXELS, source[1]), destination):
+                self._check()
+                self._require_cursor(previous)
+                if not self.move(*point):
+                    raise ctypes.WinError()
+                previous = point
+                self.pause(DRAG_ENTER_SECONDS)
+            validate()
+            self._check()
+            self._require_cursor(destination)
+        except Exception:
+            if self._focused():
+                self.move(*source)
+            raise
+        finally:
+            self._left_button(LEFT_UP)
 
     def _click(self, point, instance=0):
         self._check()
