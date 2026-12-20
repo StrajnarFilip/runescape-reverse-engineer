@@ -1,10 +1,11 @@
-"""Run fixed-pointer shrine batches. Start with F8 over the obelisk, stop with F9."""
+"""Move to pause shrine batches. Press F8 over the obelisk to start or resume, F9 to quit."""
 
 import argparse
 import ctypes
 import time
 from collections import Counter
 from contextlib import closing
+from copy import copy
 from ctypes import wintypes
 from dataclasses import dataclass
 
@@ -109,6 +110,33 @@ class Loop:
             raise RuntimeError(f"No progress while {self.phase}")
 
 
+class _PausedBeforeWrite(Exception):
+    pass
+
+
+def advance(loop, bag, now, board, active):
+    """Commit a transition only after its command is acknowledged, even if movement follows."""
+    candidate = copy(loop)
+    command = candidate.step(bag, now)
+    if command:
+        dispatched = False
+
+        def check():
+            nonlocal dispatched
+            if not active() and not dispatched:
+                raise _PausedBeforeWrite
+            dispatched = True
+
+        # The board checks again while reading its reply. Finish that exchange
+        # with movement latched so an acknowledged click cannot be repeated.
+        try:
+            board.command(command, check)
+        except _PausedBeforeWrite:
+            return loop
+        print(candidate.converted, candidate.phase, bag, flush=True)
+    return candidate
+
+
 def main():
     """Arm only on a fresh F8 press in the selected RuneScape client."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -133,41 +161,52 @@ def main():
     def pressed(key):
         return bool(ui.GetAsyncKeyState(key) & 0x8000)
 
-    def guard():
+    def active():
+        nonlocal paused
+        if pressed(F9):
+            raise SystemExit
+        if paused or position() != anchor:
+            paused = True
+            return False
         pid = wintypes.DWORD()
         ui.GetWindowThreadProcessId(ui.WindowFromPoint(wintypes.POINT(*anchor)), ctypes.byref(pid))
         if (
-            pressed(F9) or position() != anchor or window != ui.GetForegroundWindow()
+            window != ui.GetForegroundWindow()
             or pid.value != args.pid or any(pressed(key) for key in (16, 17, 18, 91, 92))
         ):
-            raise RuntimeError("Stopped by key, pointer or focus change")
+            raise RuntimeError("Stopped by modifier or focus change")
+        return True
 
     with Reader(args.pid, worker_hz=0) as reader:
         print(sample(reader), flush=True)
         if args.check:
             return
-        print("Hover over the obelisk in game and press F8. F9 stops.", flush=True)
-        deadline = time.monotonic() + 600
-        while not pressed(F8):
-            if pressed(F9) or time.monotonic() >= deadline:
-                return
-            time.sleep(0.03)
-        anchor, window = position(), ui.GetForegroundWindow()
-        pid = wintypes.DWORD()
-        ui.GetWindowThreadProcessId(window, ctypes.byref(pid))
-        if pid.value != args.pid:
-            raise RuntimeError("RuneScape must be focused")
-        guard()
         loop = Loop(args.target)
-        with closing(ArduinoBackend(args.port)) as board:
-            while loop.phase != "done":
-                guard()
-                bag = sample(reader)
-                command = loop.step(bag, time.monotonic())
-                if command:
-                    board.command(command, guard)
-                    print(loop.converted, loop.phase, bag, flush=True)
-                time.sleep(POLL)
+        paused = True
+        while loop.phase != "done":
+            print(
+                f"Paused ({loop.phase}). Hover over the obelisk and press F8. F9 quits.",
+                flush=True,
+            )
+            held = pressed(F8)
+            while paused:
+                if pressed(F9):
+                    return
+                down = pressed(F8)
+                if down and not held:
+                    anchor, window = position(), ui.GetForegroundWindow()
+                    pid = wintypes.DWORD()
+                    ui.GetWindowThreadProcessId(window, ctypes.byref(pid))
+                    paused = pid.value != args.pid
+                held = down
+                time.sleep(0.03)
+            loop.changed = time.monotonic()
+            with closing(ArduinoBackend(args.port)) as board:
+                while loop.phase != "done" and active():
+                    bag = sample(reader)
+                    if active():
+                        loop = advance(loop, bag, time.monotonic(), board, active)
+                    time.sleep(POLL)
         print(f"Converted {loop.converted} pouches. Target {args.target}.", flush=True)
 
 

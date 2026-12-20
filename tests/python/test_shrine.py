@@ -1,11 +1,35 @@
 """Inventory replays for the fixed-pointer Summoning loop."""
 
 import unittest
+from unittest.mock import Mock
 
-from rs3_reader.shrine import CLICK, SPACE, Bag, Loop
+from rs3_reader.shrine import CLICK, SPACE, Bag, Loop, advance
 
 
 class ShrineTests(unittest.TestCase):
+    def test_move_before_write_then_resume_and_move_during_reply(self):
+        sent = []
+
+        def command(value, check):
+            check()
+            sent.append(value)
+            check()
+
+        board = Mock(command=command)
+        bag = Bag(0, 0, 24, 50)
+        loop = Loop(50)
+        loop.step(bag, 0)
+        loop = advance(loop, bag, 1, board, lambda: False)
+        self.assertEqual(sent, [])
+        self.assertEqual(loop.phase, "ready")
+        loop.changed = 60
+        loop = advance(loop, bag, 61, board, Mock(side_effect=[True, False]))
+        self.assertEqual(loop.phase, "making")
+        loop.changed = 120
+        loop = advance(loop, Bag(24, 0, 0, 26), 121, board, lambda: True)
+        self.assertEqual(sent, [CLICK])
+        self.assertEqual(loop.phase, "making")
+
     def test_repeat_and_finish_whole_batch(self):
         loop = Loop(24)
         commands = []
