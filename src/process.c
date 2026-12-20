@@ -32,7 +32,7 @@ uint64_t process_creation_time(HANDLE process)
 int process_select_profile(rs3_context *context, const char *sha256)
 {
     static const client_profile *const supported_profiles[] = {
-        &profile_primary, &profile_compatibility, &profile_6b17ed95};
+        &profile_primary, &profile_compatibility, &profile_6b17ed95, &profile_6b1bd447};
     context->target.profile = NULL;
 
     const client_profile *profile = NULL;

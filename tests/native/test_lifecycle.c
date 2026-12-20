@@ -199,6 +199,7 @@ static void compatibility_profile_reports_the_player_tile(void)
 {
     check_compatibility_profile(&profile_compatibility);
     check_compatibility_profile(&profile_6b17ed95);
+    check_compatibility_profile(&profile_6b1bd447);
 }
 
 int main(void)

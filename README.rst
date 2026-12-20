@@ -22,6 +22,7 @@ Current capabilities
   client (``6b17ed95-1a90000``). Reads the base level, bank and Lodestone Network,
   finds walking routes from the current tile and uses opt-in foreground input.
 * Version-pinned Windows x64 **951-3** builds, including **6ada3f59-1a86000**
+  and the December builds **6b17ed95-1a90000** and **6b1bd447-1a90000**
   in Compatibility Mode. The reader checks the executable SHA-256 and loaded-code
   signatures before using offsets.
 * Live player tiles alongside combat telemetry on **6ada3f59-1a86000**.

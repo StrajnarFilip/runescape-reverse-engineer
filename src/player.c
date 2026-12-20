@@ -186,7 +186,7 @@ int player_read_variables(rs3_context *context, uint64_t player_address, uint64_
     /* December action bar: choosing Revolution changed (13849, 13846) from (1, 1) to (2, 0). */
     uint32_t mode, automatic;
     snapshot->revolution = -1;
-    if (context->target.profile == &profile_6b17ed95 &&
+    if (profile_uses_december_layout(context->target.profile) &&
         stable_word(context, &player_table, COMBAT_MODE_VARP, &mode) &&
         stable_word(context, &player_table, AUTO_BAR_VARP, &automatic) &&
         variable_table_unchanged(context, player_address + LAYOUT_PLAYER_VARIABLE_TABLE_OFFSET,

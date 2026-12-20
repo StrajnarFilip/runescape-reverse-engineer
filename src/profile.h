@@ -2,7 +2,7 @@
  * Version-pinned client profiles.
  *
  * tools/generate_profile.py produces the layout macros (profile_generated.h)
- * and the two profile tables (profile_generated.c) from profiles/*.json. The
+ * and the profile tables (profile_generated.c) from profiles/*.json. The
  * reader only follows offsets after the executable hash and every code
  * signature of a profile match.
  */
@@ -62,6 +62,15 @@ extern const client_profile profile_primary;
 extern const client_profile profile_compatibility;
 /** December Compatibility Mode executable, independently fingerprinted. */
 extern const client_profile profile_6b17ed95;
+/** December update with the same guarded layout and a distinct executable hash. */
+extern const client_profile profile_6b1bd447;
+
+/** These builds share the December interface, pointer payloads and Revolution settings. */
+static inline int profile_uses_december_layout(const client_profile *profile)
+{
+    return profile == &profile_6b17ed95 || profile == &profile_6b1bd447;
+}
+
 /** Variable IDs in enum rs3_variable order. */
 extern const uint32_t profile_variable_ids[RS3_VARIABLE_COUNT];
 

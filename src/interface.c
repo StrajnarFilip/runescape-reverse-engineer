@@ -121,7 +121,7 @@ typedef struct ui_attachment_read
 static int ui_code_matches(rs3_context *context)
 {
     unsigned char bytes[32];
-    int december = context->target.profile == &profile_6b17ed95;
+    int december = profile_uses_december_layout(context->target.profile);
     const ui_code_guard *guards = december ? december_ui_guards : ui_guards;
     size_t count = (december ? sizeof december_ui_guards : sizeof ui_guards) / sizeof *guards;
     for (size_t index = 0; index < count; index++)
@@ -252,7 +252,7 @@ static void stage_ui_roots(rs3_context *context, rs3_snapshot *snapshot, uint64_
 {
     rs3_interface_observation *bank = &snapshot->interfaces[RS3_UI_BANK_PRESET - 1];
     rs3_interface_observation *enrage = &snapshot->interfaces[RS3_UI_ENRAGE - 1];
-    int december = context->target.profile == &profile_6b17ed95;
+    int december = profile_uses_december_layout(context->target.profile);
     uint32_t manager_rva = december ? DECEMBER_UI_MANAGER_RVA : UI_MANAGER_VTABLE_RVA;
     uint32_t lookup_rva = december ? DECEMBER_UI_LOOKUP_RVA : UI_LOOKUP_VTABLE_RVA;
     bank->reason = RS3_UI_READ_FAILED;
@@ -941,7 +941,7 @@ void interface_stage(rs3_context *context, rs3_snapshot *snapshot, uint64_t play
     }
     info->reason = RS3_UI_UNSUPPORTED_PROFILE;
     int primary_profile = context->target.profile == &profile_primary;
-    int december = context->target.profile == &profile_6b17ed95;
+    int december = profile_uses_december_layout(context->target.profile);
     if (!primary_profile && !december && context->target.profile != &profile_compatibility)
     {
         return;

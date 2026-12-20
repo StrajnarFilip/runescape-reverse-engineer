@@ -109,9 +109,9 @@ static void optional_fishing_base_level(void)
     fixture_destroy(sample);
 }
 
-static void revolution_requires_both_observed_settings(void)
+static void check_revolution_settings(const client_profile *profile)
 {
-    fixture *sample = fixture_create_for_profile(&profile_6b17ed95);
+    fixture *sample = fixture_create_for_profile(profile);
     uint64_t mode = FIXTURE_EXTRA_VARIABLES;
     uint64_t automatic = mode + FIXTURE_VARIABLE_NODE_BYTES;
     sample->snapshot->info.status = RS3_AVAILABLE;
@@ -138,6 +138,12 @@ static void revolution_requires_both_observed_settings(void)
         player_read_variables(sample->context, FIXTURE_PLAYER, FIXTURE_CLIENT, sample->snapshot));
     assert(rs3_snapshot_revolution(sample->snapshot) == -1);
     fixture_destroy(sample);
+}
+
+static void revolution_requires_both_observed_settings(void)
+{
+    check_revolution_settings(&profile_6b17ed95);
+    check_revolution_settings(&profile_6b1bd447);
 }
 
 static void optional_lodestone_unlocks(void)

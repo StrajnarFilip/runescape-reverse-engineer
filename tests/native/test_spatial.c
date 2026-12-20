@@ -349,7 +349,7 @@ static void compatibility_camera_requires_the_pinned_layout(void)
     fixture_destroy(test_fixture);
 }
 
-static void pointer_payload_for(const client_profile *profile)
+static void pointer_payload_for(const client_profile *profile, int expects_actions)
 {
     fixture *test_fixture = compatibility_pose_fixture_for(profile);
     const uint64_t menu = 0x940000, entries = 0x950000, entry = 0x960000;
@@ -396,8 +396,8 @@ static void pointer_payload_for(const client_profile *profile)
     fixture_put_u32(test_fixture, entry + data_offset + 8, 3184);
     spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
     assert(rs3_snapshot_pointer_object(test_fixture->snapshot, &tile, sizeof tile) ==
-           (profile == &profile_6b17ed95 ? 69829 : -1));
-    if (profile == &profile_6b17ed95)
+           (expects_actions ? 69829 : -1));
+    if (expects_actions)
     {
         assert(tile.valid && tile.x == 3296 && tile.y == 3184 && tile.plane == 1);
     }
@@ -431,8 +431,8 @@ static void pointer_payload_for(const client_profile *profile)
     spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
     assert(rs3_snapshot_pointer_component(test_fixture->snapshot, NULL) == -1);
     assert(rs3_snapshot_pointer_component(test_fixture->snapshot, &child) ==
-           (profile == &profile_6b17ed95 ? gear : -1));
-    assert(profile != &profile_6b17ed95 || child == 5);
+           (expects_actions ? gear : -1));
+    assert(!expects_actions || child == 5);
     fixture_put_u64(test_fixture, entry + 0x38, dialog);
     spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
     assert(rs3_snapshot_pointer_component(test_fixture->snapshot, &child) == -1);
@@ -441,8 +441,8 @@ static void pointer_payload_for(const client_profile *profile)
     fixture_put_u32(test_fixture, entry + data_offset + 8, yes);
     spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
     assert(rs3_snapshot_pointer_component(test_fixture->snapshot, &child) ==
-           (profile == &profile_6b17ed95 ? yes : -1));
-    assert(profile != &profile_6b17ed95 || child == -1);
+           (expects_actions ? yes : -1));
+    assert(!expects_actions || child == -1);
     fixture_put_u32(test_fixture, dialog + 0x40, 57);
     spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
     assert(rs3_snapshot_pointer_component(test_fixture->snapshot, &child) == -1);
@@ -475,8 +475,7 @@ static void pointer_payload_for(const client_profile *profile)
            sizeof revolution);
     spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
     assert(!test_fixture->snapshot->pointer_walk.valid);
-    assert(rs3_snapshot_revolution_menu(test_fixture->snapshot) ==
-           (profile == &profile_6b17ed95 ? 1 : -1));
+    assert(rs3_snapshot_revolution_menu(test_fixture->snapshot) == (expects_actions ? 1 : -1));
     fixture_put_u32(test_fixture, entry + data_offset, 9);
     spatial_stage(test_fixture->context, test_fixture->snapshot, FIXTURE_WORLD);
     assert(rs3_snapshot_revolution_menu(test_fixture->snapshot) == -1);
@@ -492,8 +491,9 @@ static void pointer_payload_for(const client_profile *profile)
 
 static void scene_walk_uses_the_local_plane(void)
 {
-    pointer_payload_for(&profile_compatibility);
-    pointer_payload_for(&profile_6b17ed95);
+    pointer_payload_for(&profile_compatibility, 0);
+    pointer_payload_for(&profile_6b17ed95, 1);
+    pointer_payload_for(&profile_6b1bd447, 1);
 }
 
 static void original_position_and_hit_channel_share_committed_player(void)

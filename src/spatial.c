@@ -470,7 +470,8 @@ static void stage_pointer_walk(rs3_context *context, uint64_t world_state,
     }
     if (open)
     {
-        if (open == 1 && profile == &profile_6b17ed95 && revolution_menu_matches(context, menu))
+        if (open == 1 && profile_uses_december_layout(profile) &&
+            revolution_menu_matches(context, menu))
         {
             snapshot->revolution_menu = 1;
         }
@@ -487,11 +488,12 @@ static void stage_pointer_walk(rs3_context *context, uint64_t world_state,
         return;
     }
     int walk = action == module + profile->walk_action_rva && action_id == MENU_WALK_ACTION;
-    int object = profile == &profile_6b17ed95 && action == module + DECEMBER_OBJECT_ACTION_RVA &&
-                 action_id == MENU_OBJECT_PRIMARY;
-    int button = profile == &profile_6b17ed95 && action == module + DECEMBER_BUTTON_ACTION_RVA &&
-                 action_id == MENU_BUTTON_ACTION;
-    int dialog = profile == &profile_6b17ed95 && action == module + DECEMBER_CONTINUE_ACTION_RVA &&
+    int object = profile_uses_december_layout(profile) &&
+                 action == module + DECEMBER_OBJECT_ACTION_RVA && action_id == MENU_OBJECT_PRIMARY;
+    int button = profile_uses_december_layout(profile) &&
+                 action == module + DECEMBER_BUTTON_ACTION_RVA && action_id == MENU_BUTTON_ACTION;
+    int dialog = profile_uses_december_layout(profile) &&
+                 action == module + DECEMBER_CONTINUE_ACTION_RVA &&
                  action_id == MENU_CONTINUE_ACTION;
     if (((walk || object || button || dialog) &&
          !memory_read(context, entry + MENU_ENTRY_DATA_OFFSET, &ground, sizeof ground)) ||

@@ -111,7 +111,12 @@ Existing profile and executable hashes are checked before returning game data.
 The December Compatibility Mode profile ``6b17ed95-1a90000`` has independent
 hash, code, spatial and interface guards. Its Divination checks cover player
 tiles, NPCs, backpack, camera, pointer actions, bank and Lodestone Network.
-Telos-specific calibration from earlier profiles does not transfer to it.
+The update ``6b1bd447-1a90000`` uses the same December layout. It has a separate
+SHA-256 pin and checks all 30 loaded signatures before reading game state.
+In a live check, the native player tile matched the independent Python decoder
+in all 50 stable comparisons. Inventory, NPCs, camera and the Lodestone Network
+state were available during those samples. This check covered one scene.
+Telos-specific calibration from earlier profiles does not transfer to either build.
 
 ``rs3_snapshot_divination_base_level`` returns the unboosted level or zero
 when unavailable. ``rs3_snapshot_lodestone_open`` returns 1 for attached, 0

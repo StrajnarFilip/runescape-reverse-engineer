@@ -404,10 +404,10 @@ static void caller_owned_copy_contract(void)
     fixture_destroy(test_fixture);
 }
 
-static fixture *december_bank_fixture(void)
+static fixture *december_bank_fixture(const client_profile *profile)
 {
     fixture *sample = bank_fixture();
-    sample->context->target.profile = &profile_6b17ed95;
+    sample->context->target.profile = profile;
     rs3_interface_observation *bank = &sample->snapshot->interfaces[RS3_UI_BANK_PRESET - 1];
     interface_stage(sample->context, sample->snapshot, FIXTURE_PLAYER, FIXTURE_CLIENT);
     assert(bank->open == -1 && bank->reason == RS3_UI_UNSUPPORTED_PROFILE);
@@ -442,9 +442,9 @@ static fixture *december_bank_fixture(void)
     return sample;
 }
 
-static void december_bank_checks_its_own_layout(void)
+static void check_december_bank(const client_profile *profile)
 {
-    fixture *sample = december_bank_fixture();
+    fixture *sample = december_bank_fixture(profile);
     const uint32_t bank_key = (1477u << 16) | 728u;
     const rs3_interface_observation *bank = &sample->snapshot->interfaces[RS3_UI_BANK_PRESET - 1];
     assert(rs3_snapshot_lodestone_open(sample->snapshot) == 0);
@@ -467,6 +467,12 @@ static void december_bank_checks_its_own_layout(void)
     fixture_destroy(sample);
 }
 
+static void december_bank_checks_its_own_layout(void)
+{
+    check_december_bank(&profile_6b17ed95);
+    check_december_bank(&profile_6b1bd447);
+}
+
 static void december_fishing_requires_exact_attached_message(void)
 {
     static const char message[] = "You can't carry any more fish.";
@@ -475,7 +481,7 @@ static void december_fishing_requires_exact_attached_message(void)
     const uint32_t dialog = 1186;
     const uint32_t component = 3;
     const uint64_t message_bucket = UI_BUCKETS + (message_key % 3) * 8;
-    fixture *sample = december_bank_fixture();
+    fixture *sample = december_bank_fixture(&profile_6b17ed95);
     rs3_snapshot *snapshot = sample->snapshot;
     assert(rs3_snapshot_fishing_full_message(NULL) == -1);
     assert(rs3_snapshot_fishing_full_message(snapshot) == 0);
@@ -534,7 +540,7 @@ static void december_tutorial_checks_prompt_and_label(void)
     const uint32_t reward_key = (1477u << 16) | 772u;
     const uint64_t body = UI_HEADING + 0x200;
     const uint64_t text_class = FIXTURE_MODULE_BASE + 0x1510c28;
-    fixture *sample = december_bank_fixture();
+    fixture *sample = december_bank_fixture(&profile_6b17ed95);
     rs3_snapshot *snapshot = sample->snapshot;
     assert(rs3_snapshot_tutorial_dialog(NULL) == -1);
     assert(rs3_snapshot_tutorial_dialog(snapshot) == RS3_TUTORIAL_NONE);
@@ -600,7 +606,7 @@ static void december_guide_dialog_requires_attached_speaker(void)
     const uint32_t dialog = 1184;
     const uint32_t component = 4;
     const uint64_t bucket = UI_BUCKETS + (dialog_key % 3) * 8;
-    fixture *sample = december_bank_fixture();
+    fixture *sample = december_bank_fixture(&profile_6b17ed95);
     rs3_snapshot *snapshot = sample->snapshot;
     fixture_put_u64(sample, UI_BUCKETS + (bank_key % 3) * 8, 0);
     fixture_put_u64(sample, bucket, UI_NODE);
