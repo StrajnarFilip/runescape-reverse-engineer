@@ -4,7 +4,10 @@ import ctypes
 import json
 import os
 import queue
+import runpy
 import sqlite3
+import subprocess
+import sys
 import unittest
 from contextlib import closing
 from pathlib import Path
@@ -20,6 +23,33 @@ BOUNDS = (-1920, 40, 1920, 1080)
 
 def _packet(ms, x, kind="move", button="", *, bounds=BOUNDS, wheel=0):
     return bounds, Event(ms * 1_000_000, ms, kind, button, x, 210, wheel)
+
+
+class StandaloneTests(unittest.TestCase):
+    def test_isolated_export_can_write_and_read_a_compatible_session(self):
+        exporter = Path(__file__).resolve().parents[2] / "tools" / "export_click_recorder.py"
+        script = runpy.run_path(str(exporter))["build_script"]()
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "Click Recorder.pyw"
+            path.write_text(script, encoding="utf-8")
+            check = """
+import runpy
+from pathlib import Path
+app = runpy.run_path("Click Recorder.pyw")
+assert app["CLICK_ROOT"] == Path.home() / "Click Recordings"
+file = app["ClickFile"](Path.cwd(), "test.exe", "Mixed")
+events = []
+for index, x in enumerate([20, 24, 32, 35, 35, 35]):
+    kind = ["move", "move", "move", "move", "down", "up"][index]
+    button = "" if kind == "move" else "left"
+    sample = app["Event"](index * 8000000, index * 8, kind, button, x, 30)
+    events.append(((0, 0, 800, 600), sample))
+file.write(events)
+assert len(app["read_session"](file.close())) == 1
+"""
+            subprocess.run([sys.executable, "-I", "-S", "-c", check], cwd=directory, check=True)
+            session = next(Path(directory).rglob("recording.sqlite3"))
+            self.assertEqual(read_session(session)[0][-1][1:], (35, 30))
 
 
 class ClickFileTests(unittest.TestCase):

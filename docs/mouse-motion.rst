@@ -31,6 +31,16 @@ certify device origin. Only the two shortcut combinations are registered.
 The recorder saves no keyboard input, screenshots, window titles, or game
 memory. It sends no input. Times describe cursor events delivered by Windows.
 
+Share the standalone recorder
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Run ``python tools/export_click_recorder.py`` from the repository root. Send
+only ``outputs/share/Click Recorder.pyw``. The person running it needs Windows
+10 or 11 and Python 3.9 or newer with Tk. Double-click the file or run
+``py "Click Recorder.pyw"`` from its folder. The app starts idle and saves
+SQLite sessions under ``%USERPROFILE%\Click Recordings``. The script contains
+no recordings, trained model or playback controls. Sharing results is manual.
+
 Inspect the version 3 SQLite dataset
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
