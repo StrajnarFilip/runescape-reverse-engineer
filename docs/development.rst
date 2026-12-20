@@ -26,6 +26,9 @@ build instructions, the serial protocol and the foreground game capture tool.
 
 The standalone `personal cursor motion <mouse-motion.rst>`_ utility fits
 timed paths from local SQLite recordings and exposes ``move_to(x, y)``.
+``Start Mouse Study.cmd`` launches the manual pointing exercise in
+``rs3_reader.mouse_motion.collect``. The ``study`` module defines its randomized
+schedule, trial boundaries and local storage.
 
 `Fishing <fishing.rst>`_ and `Divination <divination.rst>`_ share
 ``rs3_reader.gathering.ForegroundGame`` for foreground input, camera movement,

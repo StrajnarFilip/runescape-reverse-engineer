@@ -8,6 +8,7 @@ from pathlib import Path
 from statistics import median
 
 from .model import DEFAULT_MODEL, MICRO_MOVE_PX, MotionModel, Point
+from .study import STUDY_SOURCE, STUDY_VERSION
 from .validation import compare
 
 NS_PER_MS = 1_000_000
@@ -35,6 +36,46 @@ def _usable(path):
     )
 
 
+def _period_ns(periods):
+    # Do not impute sub-microsecond differences between sessions at every onset.
+    return max(0.01, round(median(periods) / NS_PER_MS, 2)) * NS_PER_MS
+
+
+def _study_paths(connection):
+    """Keep labelled successful reaches intact, excluding reaction time and click dwell."""
+    trials = connection.execute(
+        "SELECT trial_id, start_x, start_y, click_x, click_y, click_ns FROM trials "
+        "WHERE hit = 1 ORDER BY trial_id"
+    )
+    reaches = []
+    periods = []
+    for number, start_x, start_y, click_x, click_y, click_ns in trials:
+        samples = connection.execute(
+            "SELECT elapsed_ns, x, y FROM samples WHERE trial_id = ? ORDER BY sequence",
+            (number,),
+        ).fetchall()
+        if not samples:
+            continue
+        if samples[-1][1:] != (click_x, click_y):
+            samples.append((click_ns, click_x, click_y))
+        intervals = [end[0] - start[0] for start, end in zip(samples, samples[1:])]
+        if any(interval <= 0 for interval in intervals):
+            continue
+        periods.extend(interval for interval in intervals if interval < PAUSE_MS * NS_PER_MS)
+        reaches.append(((start_x, start_y), samples))
+    if not periods:
+        return []
+    period = _period_ns(periods)
+    paths = []
+    for start, samples in reaches:
+        onset = samples[0][0] - period
+        path = [Point(0.0, *start)]
+        path.extend(Point((timestamp - onset) / NS_PER_MS, x, y) for timestamp, x, y in samples)
+        if _usable(path):
+            paths.append(path)
+    return paths
+
+
 def _strokes(connection, metadata):
     # The first move after a pause has no measurable onset time. Give it one
     # typical device interval instead of charging the preceding idle time.
@@ -46,8 +87,7 @@ def _strokes(connection, metadata):
     periods = [row[0] for row in intervals]
     if not periods:
         return
-    # Do not impute sub-microsecond differences between sessions at every onset.
-    period = max(0.01, round(median(periods) / NS_PER_MS, 2)) * NS_PER_MS
+    period = _period_ns(periods)
     held = set(metadata["initial_physical_buttons_down"])
     previous = tuple(metadata["initial_cursor_position"])
     last_time = 0
@@ -91,12 +131,13 @@ def read_session(database):
     with closing(sqlite3.connect(uri, uri=True)) as connection:
         row = connection.execute("SELECT json FROM session_metadata WHERE id=1").fetchone()
         metadata = json.loads(row[0]) if row else {}
-        if (
-            metadata.get("status") != "complete"
-            or metadata.get("timestamp_unit") != "nanoseconds"
-            or metadata.get("schema_version") != 1
-        ):
+        if metadata.get("status") != "complete" or metadata.get("timestamp_unit") != "nanoseconds":
             raise ValueError(f"Incomplete or unsupported recording in {database}")
+        version = metadata.get("schema_version")
+        if version == STUDY_VERSION and metadata.get("source") == STUDY_SOURCE:
+            return _study_paths(connection)
+        if version != 1:
+            raise ValueError(f"Unsupported recording in {database}")
         return [path for path in _strokes(connection, metadata) if _usable(path)]
 
 
@@ -120,9 +161,13 @@ def evaluate(sessions):
 def main():
     """Evaluate the generator offline, then refit with every complete session."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("recordings", type=Path, help="Folder containing recording.sqlite3 files")
+    parser.add_argument(
+        "recordings", type=Path, nargs="+", help="Folders containing recording.sqlite3 files"
+    )
     args = parser.parse_args()
-    databases = sorted(args.recordings.rglob("recording.sqlite3"))
+    databases = sorted(
+        {path.resolve() for folder in args.recordings for path in folder.rglob("recording.sqlite3")}
+    )
     if not databases:
         parser.error("No recording.sqlite3 files found")
     sessions = [read_session(path) for path in databases]

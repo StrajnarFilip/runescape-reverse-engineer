@@ -1,6 +1,49 @@
 Personal cursor motion
 ======================
 
+Record a pointing study
+------------------------
+
+Double-click ``Start Mouse Study.cmd`` on Windows. The app uses Python and Tk.
+Select 24, 72 (default) or 120 targets. Move the window to the desired display
+before choosing **Start practice**. It maximizes for the exercise.
+
+1. Click and release inside the amber ring. The filled mint target appears
+   relative to the actual release point.
+2. Move at your normal pace and click the filled target. The first left press
+   in the field counts, even if you miss. Each new ring starts a separate trial.
+3. After four unsaved practice targets, choose **Start recording**. Rest between
+   rounds of 24. Use **Esc** to pause or stop. Resuming restarts only the
+   unfinished trial. Losing focus, resizing, leaving the field during a reach
+   or taking 30 seconds also interrupts the attempt.
+
+Each round shuffles targets of 24, 48 and 80 pixels in diameter. At each size
+there are four randomized reaches and four fixed displacements. The latter
+repeat (500, 500) and (1500, 500) in both directions. Small windows scale down
+distances to keep the ring and target visible. The file preserves both the
+requested displacement and actual screen positions.
+
+Use **Open folder** on the results screen. Each session has a private folder
+under ``outputs/mouse_motion/studies/``. The app commits every completed
+trial to ``partial.sqlite3``. Only a fully finished session is renamed to
+``recording.sqlite3``. Closing early preserves earlier trials and excludes the
+partial file from automatic discovery. Recording never retrains the model.
+
+The version 2 SQLite database contains three tables.
+
+* ``session_metadata`` holds the schedule seed, start time, clock and completion
+  counts.
+* ``trials`` stores the start, target, diameter, cue time, first movement time,
+  first click time and position, hit flag and center error in pixels.
+* ``samples`` stores changed cursor positions in trial order, with elapsed
+  nanoseconds and the Tk message time in milliseconds.
+
+Only events delivered to the exercise canvas during a reach are sampled.
+There is no global hook or screen capture. Timestamps measure application
+event delivery. The cue timestamp follows the drawing request and does not
+measure the physical display. Tk may combine events and cannot certify a
+physical input source. Use manual input during a study.
+
 Use the trained model
 ---------------------
 
@@ -47,10 +90,19 @@ Close the recorder first. From the repository root, run
 .. code-block:: powershell
 
     $env:PYTHONPATH = "python"
-    python -m rs3_reader.mouse_motion.train "$HOME\Downloads\recordings"
+    python -m rs3_reader.mouse_motion.train "$HOME\Downloads\recordings" outputs\mouse_motion\studies
 
-The trainer reads each ``recording.sqlite3`` once as a session, ignoring CSV
-duplicates. It uses the cursor table because the output is in screen pixels.
+Pass only the folders you want to include. To keep fresh studies for independent
+evaluation, leave their folder out until evaluation is complete. The importer
+uses the recorded trial boundaries for pointing studies, so corrections after
+brief pauses stay in the same movement. It uses successful paths to actual
+clicks, excludes reaction time and stationary click dwell, and applies the
+movement quality filters. Target size and misses remain in SQLite for analysis.
+The current model conditions on displacement alone.
+
+For original mouse recorder sessions, the trainer reads each
+``recording.sqlite3`` once, ignoring CSV duplicates. It uses the cursor table
+because the output is in screen pixels.
 Raw device counts are a different coordinate system. Recorded button activity,
 scrolls, software input, off-screen points and pauses of at least 48 ms split
 the data. The first step gets the session's median active event interval
