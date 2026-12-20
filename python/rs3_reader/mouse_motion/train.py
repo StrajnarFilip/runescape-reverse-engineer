@@ -1,0 +1,141 @@
+"""Fit the local pointer model from completed mouse_recorder.py SQLite sessions."""
+
+import argparse
+import json
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+from statistics import median
+
+from .model import DEFAULT_MODEL, MICRO_MOVE_PX, MotionModel, Point
+from .validation import compare
+
+NS_PER_MS = 1_000_000
+PAUSE_MS = 48
+MAX_STROKE_MS = 1_500
+MAX_STRETCH = 1.5
+MAX_STEP_PX = 240
+MAX_BOUNDARY_STEP_PX = 16
+MAX_MEAN_STEP_PX = 32
+LONG_STROKE_STEPS = 12
+TRAIN_FRACTION = 0.8
+
+
+def _usable(path):
+    displacement = abs(path[-1].position - path[0].position)
+    if displacement < MICRO_MOVE_PX or path[-1].ms > MAX_STROKE_MS:
+        return False
+    steps = [abs(end.position - start.position) for start, end in zip(path, path[1:])]
+    # Discard warps, incomplete fast passes and wandering searches for a target.
+    return (
+        max(steps) <= MAX_STEP_PX
+        and max(steps[0], steps[-1]) <= MAX_BOUNDARY_STEP_PX
+        and len(steps) >= min(displacement / MAX_MEAN_STEP_PX, LONG_STROKE_STEPS)
+        and sum(steps) <= displacement * MAX_STRETCH
+    )
+
+
+def _strokes(connection, metadata):
+    # The first move after a pause has no measurable onset time. Give it one
+    # typical device interval instead of charging the preceding idle time.
+    intervals = connection.execute(
+        "SELECT interval_ns FROM cursor WHERE event='move' AND injected=0 "
+        "AND interval_ns > 0 AND interval_ns < ?",
+        (PAUSE_MS * NS_PER_MS,),
+    )
+    periods = [row[0] for row in intervals]
+    if not periods:
+        return
+    # Do not impute sub-microsecond differences between sessions at every onset.
+    period = max(0.01, round(median(periods) / NS_PER_MS, 2)) * NS_PER_MS
+    held = set(metadata["initial_physical_buttons_down"])
+    previous = tuple(metadata["initial_cursor_position"])
+    last_time = 0
+    path = []
+    monitors = [monitor["bounds"] for monitor in metadata["desktop"]["monitors"]]
+    rows = connection.execute(
+        "SELECT elapsed_ns, event, button, x, y, injected FROM cursor ORDER BY sequence"
+    )
+    for timestamp, event, button, x, y, injected in rows:
+        position = (x, y)
+        if event == "down":
+            held.add(button)
+        elif event == "up":
+            held.discard(button)
+        visible = any(
+            left <= x < right and top <= y < bottom for left, top, right, bottom in monitors
+        )
+        moving = event == "move" and not injected and not held and visible
+        gap = timestamp - last_time
+        if path and (not moving or gap <= 0 or gap >= PAUSE_MS * NS_PER_MS):
+            yield path
+            path = []
+        if moving and previous is not None and position != previous:
+            if not path:
+                onset = timestamp - period
+                path.append(Point(0.0, *previous))
+            path.append(Point((timestamp - onset) / NS_PER_MS, x, y))
+            last_time = timestamp
+        previous = position if visible else None
+    if path:
+        yield path
+
+
+def read_session(database):
+    """Extract independent button-free movements from one closed, complete recording."""
+    database = Path(database).resolve(strict=True)
+    wal = database.with_name(database.name + "-wal")
+    if wal.exists() and wal.stat().st_size:
+        raise ValueError(f"Finish recording and close the database before fitting {database}")
+    uri = database.as_uri() + "?mode=ro&immutable=1"
+    with closing(sqlite3.connect(uri, uri=True)) as connection:
+        row = connection.execute("SELECT json FROM session_metadata WHERE id=1").fetchone()
+        metadata = json.loads(row[0]) if row else {}
+        if (
+            metadata.get("status") != "complete"
+            or metadata.get("timestamp_unit") != "nanoseconds"
+            or metadata.get("schema_version") != 1
+        ):
+            raise ValueError(f"Incomplete or unsupported recording in {database}")
+        return [path for path in _strokes(connection, metadata) if _usable(path)]
+
+
+def evaluate(sessions):
+    """Test a separate session and later movements within each session before refitting."""
+    sessions = sorted(sessions, key=len)
+    report = {}
+    if len(sessions) > 1:
+        training = MotionModel.fit(path for session in sessions[1:] for path in session)
+        report["smallest_session_held_out"] = compare(training, sessions[0])
+    splits = [int(len(session) * TRAIN_FRACTION) for session in sessions]
+    if min(splits) >= 2:
+        training = MotionModel.fit(
+            path for session, split in zip(sessions, splits) for path in session[:split]
+        )
+        later = [path for session, split in zip(sessions, splits) for path in session[split:]]
+        report["last_fifth_of_each_session_held_out"] = compare(training, later)
+    return report
+
+
+def main():
+    """Evaluate the generator offline, then refit with every complete session."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("recordings", type=Path, help="Folder containing recording.sqlite3 files")
+    args = parser.parse_args()
+    databases = sorted(args.recordings.rglob("recording.sqlite3"))
+    if not databases:
+        parser.error("No recording.sqlite3 files found")
+    sessions = [read_session(path) for path in databases]
+    if not all(sessions):
+        parser.error("A recording has no usable movements")
+    report = evaluate(sessions)
+    if report:
+        print(json.dumps(report, indent=2))
+    model = MotionModel.fit(path for session in sessions for path in session)
+    model.save()
+    print(f"Fitted {len(model.curves)} movements across {len(sessions)} sessions.")
+    print(f"Saved {DEFAULT_MODEL}")
+
+
+if __name__ == "__main__":
+    main()

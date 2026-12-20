@@ -24,6 +24,9 @@ Repository layout
 See `Arduino Leonardo serial keyboard and mouse <arduino-keyboard.rst>`_ for
 build instructions, the serial protocol and the foreground game capture tool.
 
+The standalone `personal cursor motion <mouse-motion.rst>`_ utility fits
+timed paths from local SQLite recordings and exposes ``move_to(x, y)``.
+
 `Fishing <fishing.rst>`_ and `Divination <divination.rst>`_ share
 ``rs3_reader.gathering.ForegroundGame`` for foreground input, camera movement,
 projection and NPC hover checks. ``fishing.py`` and ``divination_live.py``

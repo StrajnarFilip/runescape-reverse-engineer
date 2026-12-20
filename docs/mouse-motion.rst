@@ -1,0 +1,114 @@
+Personal cursor motion
+======================
+
+Use the trained model
+---------------------
+
+From the repository root in PowerShell, set ``$env:PYTHONPATH = "python"``.
+The module uses the Python standard library. In Python, call
+
+.. code-block:: python
+
+    from rs3_reader.mouse_motion import move_to
+
+    move_to(1200, 650)
+
+The call moves the Windows cursor from its current position to the physical
+screen pixel and returns after checking arrival. Coordinates may be negative
+on monitors to the left of the primary display. The model loads on first use
+and reloads if the file changes.
+
+The function sends only movement events. Holding Escape or a mouse button,
+moving the pointer independently, or starting a concurrent move can raise
+``MovementCancelledError``. An off-screen destination raises ``ValueError``.
+An input failure can leave the pointer partway along the path.
+
+Playback uses ordinary Windows `SendInput <https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput>`_
+with `absolute virtual desktop coordinates <https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-mouseinput>`_.
+It remains identifiable as software input. The utility has no game or bot integration.
+
+To inspect a reproducible path without sending any input, use
+
+.. code-block:: python
+
+    import random
+    from rs3_reader.mouse_motion import MotionModel
+
+    model = MotionModel.load()
+    path = model.plan((100, 300), (700, 300), rng=random.Random(42))
+    for point in path:
+        print(point.ms, point.x, point.y)
+
+Retraining
+----------
+
+Close the recorder first. From the repository root, run
+
+.. code-block:: powershell
+
+    $env:PYTHONPATH = "python"
+    python -m rs3_reader.mouse_motion.train "$HOME\Downloads\recordings"
+
+The trainer reads each ``recording.sqlite3`` once as a session, ignoring CSV
+duplicates. It uses the cursor table because the output is in screen pixels.
+Raw device counts are a different coordinate system. Recorded button activity,
+scrolls, software input, off-screen points and pauses of at least 48 ms split
+the data. The first step gets the session's median active event interval
+because the start of physical motion is unknown. The filters exclude drags,
+large jumps and long or indirect movements. A pause can still split a single
+intended move, and an endpoint need not be a deliberate target.
+
+The generator fits a regression of log event count on log distance and learns
+interval distributions by step size. For each request, it samples two of the
+32 nearest movements by log distance and heading. It blends their shapes at
+equal fractions of distance travelled. The primary movement supplies the
+acceleration pattern. The model samples new event times and ends at the
+requested pixel. Movements under two pixels use one step. The longest
+retained example spans about 4,567 pixels, so longer moves extrapolate.
+
+Training replaces ``outputs/mouse_motion/model.json.gz`` after evaluation.
+Keep this file private. It retains relative movement shapes and timing
+statistics. The recordings and personal model stay local.
+
+Validation on the two December 19 recordings
+--------------------------------------------
+
+The final model used 3,539 eligible movements from 218,667 cursor move events.
+Each evaluation fitted a separate model without the test movements and generated
+one path per test movement with the same start and endpoint. The first run held
+out the entire smaller session. The second held out the last fifth of each
+session. All generated paths reached their endpoints by construction.
+
+.. list-table:: Median values, recorded and generated
+   :header-rows: 1
+
+   * - Test set
+     - Count
+     - Duration (ms)
+     - Peak speed (px/ms)
+     - Maximum sideways deviation (% of distance)
+   * - Smaller session
+     - 268
+     - 113.0 / 113.0
+     - 0.904 / 0.709
+     - 6.05 / 6.84
+   * - Last fifth
+     - 709
+     - 86.0 / 92.0
+     - 0.758 / 0.667
+     - 6.32 / 7.09
+
+Both comparisons found differences. The largest empirical distribution gaps
+were 0.134 for sideways deviation and 0.083 for the ratio of path length to
+straight-line distance, respectively. The trainer also measures event count,
+overshoot and relative time of peak speed. It compares the largest of seven
+Kolmogorov-Smirnov distances against 999 random swaps of the recorded and
+generated labels within each pair (seed 42). The exploratory p-values were
+0.029 and 0.017. Movements within a session can be correlated, both sessions
+were inspected during development, and the two evaluations overlap.
+
+These are offline trajectory comparisons. Windows scheduling and screen
+edges can change the delivered motion. A short Windows playback check
+confirmed arrival and return. The results do not establish statistical
+indistinguishability. A fresh session with known target positions and sizes
+would allow a stronger test of deliberate pointing.
