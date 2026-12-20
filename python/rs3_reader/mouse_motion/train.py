@@ -1,4 +1,4 @@
-"""Fit the local pointer model from completed mouse_recorder.py SQLite sessions."""
+"""Fit the local pointer model from completed SQLite mouse recordings."""
 
 import argparse
 import json
@@ -7,6 +7,7 @@ from contextlib import closing
 from pathlib import Path
 from statistics import median
 
+from .clicks import CLICK_SOURCE, CLICK_VERSION, click_reaches
 from .model import DEFAULT_MODEL, MICRO_MOVE_PX, MotionModel, Point
 from .study import STUDY_SOURCE, STUDY_VERSION
 from .validation import compare
@@ -41,19 +42,24 @@ def _period_ns(periods):
     return max(0.01, round(median(periods) / NS_PER_MS, 2)) * NS_PER_MS
 
 
-def _study_paths(connection):
-    """Keep labelled successful reaches intact, excluding reaction time and click dwell."""
+def _study_reaches(connection):
     trials = connection.execute(
         "SELECT trial_id, start_x, start_y, click_x, click_y, click_ns FROM trials "
         "WHERE hit = 1 ORDER BY trial_id"
     )
-    reaches = []
-    periods = []
     for number, start_x, start_y, click_x, click_y, click_ns in trials:
         samples = connection.execute(
             "SELECT elapsed_ns, x, y FROM samples WHERE trial_id = ? ORDER BY sequence",
             (number,),
         ).fetchall()
+        yield (start_x, start_y), samples, (click_ns, click_x, click_y)
+
+
+def _labelled_paths(records):
+    """Keep each approach together. Exclude reaction time and stationary click dwell."""
+    reaches = []
+    periods = []
+    for start, samples, (click_ns, click_x, click_y) in records:
         if not samples:
             continue
         if samples[-1][1:] != (click_x, click_y):
@@ -62,7 +68,7 @@ def _study_paths(connection):
         if any(interval <= 0 for interval in intervals):
             continue
         periods.extend(interval for interval in intervals if interval < PAUSE_MS * NS_PER_MS)
-        reaches.append(((start_x, start_y), samples))
+        reaches.append((start, samples))
     if not periods:
         return []
     period = _period_ns(periods)
@@ -134,8 +140,10 @@ def read_session(database):
         if metadata.get("status") != "complete" or metadata.get("timestamp_unit") != "nanoseconds":
             raise ValueError(f"Incomplete or unsupported recording in {database}")
         version = metadata.get("schema_version")
+        if version == CLICK_VERSION and metadata.get("source") == CLICK_SOURCE:
+            return _labelled_paths(click_reaches(connection))
         if version == STUDY_VERSION and metadata.get("source") == STUDY_SOURCE:
-            return _study_paths(connection)
+            return _labelled_paths(_study_reaches(connection))
         if version != 1:
             raise ValueError(f"Unsupported recording in {database}")
         return [path for path in _strokes(connection, metadata) if _usable(path)]
@@ -170,9 +178,15 @@ def main():
     )
     if not databases:
         parser.error("No recording.sqlite3 files found")
-    sessions = [read_session(path) for path in databases]
-    if not all(sessions):
-        parser.error("A recording has no usable movements")
+    sessions = []
+    for path in databases:
+        paths = read_session(path)
+        if paths:
+            sessions.append(paths)
+        else:
+            print(f"Skipped {path.parent.name} because no movements passed the filters.")
+    if not sessions:
+        parser.error("No usable movements in these recordings")
     report = evaluate(sessions)
     if report:
         print(json.dumps(report, indent=2))

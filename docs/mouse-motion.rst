@@ -1,6 +1,74 @@
 Personal cursor motion
 ======================
 
+Record real clicks
+------------------
+
+Double-click ``Start Click Recorder.cmd`` on Windows. The recorder opens idle.
+Choose an activity, click **Start recording**, then focus RuneScape and play
+normally. The default locks to the first foreground ``rs2client.exe`` window.
+For a different window, click **Pick window**, switch to it within four
+seconds, then return to the recorder to verify the executable and process ID
+before starting. Select only a window you want to record.
+
+* **Ctrl+Shift+F8** pauses or resumes. **Ctrl+Shift+F9** stops and saves.
+  The buttons work even if another program has registered a shortcut.
+* Switching away or leaving the client area interrupts the current movement.
+  Recording resumes when the same window is focused and the cursor is back
+  inside. Closing the recorder or selected window finishes the session.
+* **Open folder** shows the result. Each run has its own directory under
+  ``outputs/mouse_motion/live/``. The recorder commits batches to
+  ``partial.sqlite3`` during capture and renames the database on clean exit.
+  A session with a recorded approach becomes ``recording.sqlite3``. A session
+  without one becomes ``events.sqlite3``. Errors leave the partial file out
+  of training. No recording changes the active model.
+
+The recorder uses a Windows `mouse hook <https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelmouseproc>`_
+while the selected window is in front. It checks foreground ownership, client
+bounds and the window under the pointer before queuing coordinates. Events
+flagged as injected are excluded and break the movement. This filter cannot
+certify device origin. Only the two shortcut combinations are registered.
+The recorder saves no keyboard input, screenshots, window titles, or game
+memory. It sends no input. Times describe cursor events delivered by Windows.
+
+Inspect the version 3 SQLite dataset
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+* ``session_metadata`` contains the executable basename, activity, clock,
+  start and end times, segmentation thresholds, status and counts.
+* ``events`` stores the sequence, elapsed nanoseconds, Windows timestamp,
+  screen coordinates in physical pixels, button, movement and wheel events.
+  ``segments`` stores the client origin and dimensions for each uninterrupted
+  span, including screen positions on secondary displays.
+* ``presses`` links a press to its release and the preceding movement. The
+  ``clicks`` view includes screen and client click positions, release position,
+  hold time and time since the last movement. It distinguishes ordinary
+  clicks, drags, combined button or wheel actions and interrupted presses.
+
+For example, query the latest completed clicks with
+
+.. code-block:: sql
+
+    SELECT button, client_x, client_y, hold_ns / 1e6 AS hold_ms,
+           dwell_ns / 1e6 AS dwell_ms, start_sequence, last_move_sequence
+    FROM clicks WHERE kind = 'click' ORDER BY down_sequence DESC LIMIT 20;
+
+An **approach** is the inferred path to the button-down pixel. A movement
+gap over 250 ms starts a new path. A click more than one second after the
+last change stays in the dataset without a linked approach. While a button
+is down, travelling at least five pixels from the press counts as a drag
+even if the pointer returns. The trainer imports ordinary click approaches
+and applies its normal movement filters. It makes no assumption about the
+intended target, target size or game outcome.
+
+To train exclusively on the fresh dataset, run the following from the
+repository root after saving sessions. This replaces the local model.
+
+.. code-block:: powershell
+
+    $env:PYTHONPATH = "python"
+    python -m rs3_reader.mouse_motion.train outputs\mouse_motion\live
+
 Record a pointing study
 ------------------------
 
