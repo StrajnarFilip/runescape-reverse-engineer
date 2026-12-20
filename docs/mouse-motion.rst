@@ -125,7 +125,7 @@ statistics. The recordings and personal model stay local.
 Validation on the two December 19 recordings
 --------------------------------------------
 
-The final model used 3,539 eligible movements from 218,667 cursor move events.
+The initial model used 3,539 eligible movements from 218,667 cursor move events.
 Each evaluation fitted a separate model without the test movements and generated
 one path per test movement with the same start and endpoint. The first run held
 out the entire smaller session. The second held out the last fifth of each
@@ -162,5 +162,62 @@ were inspected during development, and the two evaluations overlap.
 These are offline trajectory comparisons. Windows scheduling and screen
 edges can change the delivered motion. A short Windows playback check
 confirmed arrival and return. The results do not establish statistical
-indistinguishability. A fresh session with known target positions and sizes
-would allow a stronger test of deliberate pointing.
+indistinguishability.
+
+December 20 pointing study
+--------------------------
+
+The completed study added 54 movements to the two original recordings,
+bringing the local model to 3,593 movements. All 72 clicks hit their targets.
+The existing filters excluded 12 indirect paths, five long durations and one
+large step. The earlier stopped study supplied a separate test set of 19
+eligible movements from 24 completed trials. It contributed no training data.
+
+The comparison matched the recorded start and actual click for each reach.
+For each random draw, it computed the seven distribution gaps described above
+and averaged them. The table reports the mean across draws, with smaller
+values indicating closer distributions. This descriptive average differs
+from the maximum used in the trainer's permutation test.
+
+.. list-table:: Offline comparison before and after adding pointing data
+   :header-rows: 1
+
+   * - Test set
+     - Reaches
+     - Draws per reach
+     - Mean gap before
+     - Mean gap after
+   * - Separate pointing study
+     - 19
+     - 256
+     - 0.3455
+     - 0.3252
+   * - Completed study, one round withheld at a time
+     - 54
+     - 256
+     - 0.2901
+     - 0.2730
+   * - Smaller original recording
+     - 268
+     - 32
+     - 0.0750
+     - 0.0753
+   * - Last fifth of each original recording
+     - 709
+     - 32
+     - 0.0612
+     - 0.0611
+
+The separate study compared the saved models directly. For the three-round
+check, each updated fit used the original recordings plus the other two
+rounds. For the original recording checks, both fits excluded the same test
+movements and the updated fit included all 54 new reaches. Each pair used the
+same random seed, 42 plus one million times the one-based test reach index
+plus the zero-based draw index.
+
+The mean gap decreased about 5.9% in both pointing tests. On the separate
+study, mean absolute duration error fell from 402 to 379 ms. Median generated
+duration rose from 612 to 682 ms, still short of the observed 1,006 ms.
+Sideways deviation and overshoot distribution gaps increased slightly.
+The original recordings showed little overall change. Repeated draws sample
+the generator, and the number of independent human observations remains small.
