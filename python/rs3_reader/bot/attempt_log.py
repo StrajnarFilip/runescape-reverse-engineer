@@ -24,6 +24,7 @@ from ..telemetry import (
     npc_hit_source_record,
     spatial_actor_record,
 )
+from .phase_five import PhaseFiveWindows
 
 SCHEMA_VERSION = 1
 CLEANSE_MAX_AGE_CLIENT_TICKS = 50
@@ -60,6 +61,7 @@ class AttemptLog:
         self.inventory_events = ()
         self.inventory_lost = None
         self.snapshot_events = None
+        self.phase_five = PhaseFiveWindows()
         self.write("attempt_started", mode=mode, enrage_label=enrage)
 
     def relative_ns(self, value):
@@ -68,6 +70,9 @@ class AttemptLog:
 
     def write(self, event, **fields):
         """Assign a sequence number and persist the event before returning."""
+        if event in ("attempt_ended", "encounter_reset"):
+            for record in self.phase_five.clear(event):
+                self.write(**record)
         now_ns = self.clock()
         if self.origin_ns is None:
             self.origin_ns = now_ns
@@ -92,6 +97,9 @@ class AttemptLog:
             **fields,
         }
         print(json.dumps(row, separators=(",", ":"), allow_nan=False), file=self.stream, flush=True)
+        if event in ("state", "npc_animation", "player_hitmark", "queue_loss", "received_tick"):
+            for record in self.phase_five.step(self.previous, row):
+                self.write(**record)
         if event == "prayer_flick_sent":
             self.pending_prayer = (
                 self.sequence,
@@ -357,6 +365,17 @@ class AttemptLog:
             )
         for event in actions:
             source = (event.pid, event.process_creation_time, event.scene_epoch)
+            pose = poses.get(event.instance_id)
+            target = None
+            if (
+                source == session
+                and event.sample_sequence == info.sequence
+                and pose is not None
+                and pose.valid_mask & SpatialFlags.SAME_WORLD
+                and tile.valid
+                and pose.tile.plane == tile.plane
+            ):
+                target = spatial_actor_record(reader, pose)["target"]
             self.write(
                 "npc_animation",
                 native_sequence=event.sequence,
@@ -373,6 +392,8 @@ class AttemptLog:
                 ),
                 source_frame_sequence=event.sample_sequence,
                 same_session=source == session,
+                target_at_sample=target["value"] if target else None,
+                target_reason=target["reason"] if target else "source_pose_unavailable",
             )
         for event in hits:
             source = (event.pid, event.process_creation_time, event.scene_epoch)

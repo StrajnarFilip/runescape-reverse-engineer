@@ -33,6 +33,7 @@ from rs3_reader.bot.damage_cadence import (
     ready_damage,
 )
 from rs3_reader.bot.p1_rotation import GCD_PRECAST_MS, IntegratedP1Rotation
+from rs3_reader.bot.phase_five import PhaseFiveWindows, TELOS as PHASE_FIVE_TELOS
 from rs3_reader.native import (
     LOGIC_TICK_MS,
     PRAYER_POINTS_MASK,
@@ -69,7 +70,6 @@ PRACTICE_INPUT_PROFILES = frozenset(
     {ORIGINAL_CLIENT_SHA256.encode("ascii"), COMPATIBILITY_SHA256.encode("ascii")}
 )
 DORMANT_TELOS = 22892
-PHASE_FIVE_TELOS = 22908
 PHASE_FIVE_MIN_ENRAGE = 100
 PHASE_FIVE_HANDOFF_NS = 18_000_000_000
 TENDRILS = 28931
@@ -2103,18 +2103,90 @@ def phase_two_melee_cue(actions, overhead):
     )
 
 
+def replay_observations(source):
+    """Reconstruct compact attempt deltas or pass through original observation rows."""
+    state = None
+    phase_five = PhaseFiveWindows()
+    ended = False
+    for sequence, line in enumerate(source, 1):
+        row = json.loads(line)
+        event = row.get("event")
+        if sequence == 1 and event == "attempt_started" and row.get("schema_version") == 1:
+            state = {}
+        if state is None:
+            yield row
+            continue
+        if ended or row.get("schema_version") != 1 or row.get("sequence") != sequence:
+            raise ValueError(f"Invalid attempt record at line {sequence}")
+        if event == "state":
+            state.update(row["changes"])
+        if event == "queue_loss" and row.get("npc_actions"):
+            raise RuntimeError("Replay contains an NPC action queue overflow")
+        for result in phase_five.step(state, row):
+            log(**result, source_sequence=sequence, game_tick=row.get("game_tick"))
+        if event == "attempt_ended":
+            ended = True
+        if event == "encounter_reset":
+            yield {"event": "telos_absent"}
+        if event not in ("state", "npc_animation"):
+            continue
+        phase = state.get("phase_candidate")
+        config = PHASE_FIVE_TELOS if phase == 5 else ACTIVE_TELOS
+        actors = state.get("actors") or {}
+        bosses = [int(key) for key, actor in actors.items() if actor[0] == config]
+        if len(bosses) != 1 or not state.get("session"):
+            yield {"event": "telos_absent"}
+            continue
+        actions = []
+        if event == "npc_animation":
+            if (
+                row.get("same_session") is not True
+                or row.get("instance_id") != bosses[0]
+                or row.get("config_id") != config
+            ):
+                continue
+            actions.append(
+                dict(
+                    event_sequence=row["native_sequence"],
+                    action_sequence=row["animation_id"],
+                    instance_id=bosses[0],
+                    config_id=config,
+                    observed_ns=row["observed_ns"],
+                    client_logic_tick=row.get("observed_client_tick"),
+                    application_stamp=row.get("application_stamp"),
+                    received_tick=row.get("game_tick"),
+                )
+            )
+        yield dict(
+            event="observation",
+            phase_candidate=phase,
+            session=[state["session"]],
+            sample_ns=row.get("observed_ns", row["elapsed_ns"]),
+            boss_instance_id=bosses[0],
+            boss_config_id=config,
+            npc_actions=actions,
+            npc_action_events_lost=0,
+            overhead=state.get("active_prayer"),
+            hp=state.get("hp"),
+        )
+    if state is not None:
+        for result in phase_five.clear("capture_interrupted"):
+            log(**result)
+        log("replay_finished", complete_log=ended, last_sequence=sequence)
+
+
 def replay(path):
     """Replay phase 1 counts and retain raw later-phase cues for calibration."""
     encounter = None
     previous_phase = None
     with path.open(encoding="utf-8") as source:
-        for line in source:
-            row = json.loads(line)
+        for row in replay_observations(source):
             if "telos" in row:
                 raw = row["telos_raw"]
                 phase = None if raw is None else ((raw >> PHASE_SHIFT) & PHASE_MASK) + 1
                 session = [row["pid"], row["process_creation_time"], row["combat"]["scene_epoch"]]
-                bosses = [npc for npc in row["telos"] if npc["config_id"] == ACTIVE_TELOS]
+                config = PHASE_FIVE_TELOS if phase == 5 else ACTIVE_TELOS
+                bosses = [npc for npc in row["telos"] if npc["config_id"] == config]
                 instance = bosses[0]["instance_id"] if len(bosses) == 1 else None
                 events = row["telos_actions"]
                 sample_ns = row["sample_started_ns"]
@@ -2122,9 +2194,8 @@ def replay(path):
             elif row.get("event") == "observation":
                 phase = row["phase_candidate"]
                 session = row["session"]
-                instance = (
-                    row["boss_instance_id"] if row["boss_config_id"] == ACTIVE_TELOS else None
-                )
+                config = PHASE_FIVE_TELOS if phase == 5 else ACTIVE_TELOS
+                instance = row["boss_instance_id"] if row["boss_config_id"] == config else None
                 events = row["npc_actions"]
                 sample_ns = row["sample_ns"]
                 overhead = row.get("overhead")
@@ -2146,7 +2217,7 @@ def replay(path):
             actions = [
                 action
                 for action in events
-                if action["instance_id"] == instance and action["config_id"] == ACTIVE_TELOS
+                if action["instance_id"] == instance and action["config_id"] == config
             ]
             if phase is not None and phase > 1:
                 if phase != previous_phase:
@@ -2184,11 +2255,17 @@ def observe(reader, duration, attempt=None, *, phase_five=False, before_sample=N
     last_state = None
     last_status = None
     active_seen = attempt is not None and attempt.engaged
+    process = None
+    handoff_deadline = None
     while time.monotonic() < deadline:
         if before_sample is not None:
             before_sample()
-        info, player, boss, phase, hp = boss_sample(reader, phase_five=phase_five)
+        info, player, boss, phase, hp = boss_sample(
+            reader, phase_five=phase_five or handoff_deadline is not None
+        )
         session = (info.pid, info.process_creation_time, reader.combat.scene_epoch)
+        if attempt and process is not None and session[:2] != process:
+            return "process_changed"
         events, lost = reader.drain_npc_action_events()
         hits, hits_lost = reader.drain_player_hit_events()
         if attempt:
@@ -2205,7 +2282,9 @@ def observe(reader, duration, attempt=None, *, phase_five=False, before_sample=N
             log("reader_status", status=info.status, reason=info.message.decode(errors="replace"))
             last_status = info.status
         if boss is not None:
-            active_seen |= boss.config_id == ACTIVE_TELOS
+            if boss.config_id in (ACTIVE_TELOS, PHASE_FIVE_TELOS):
+                active_seen = True
+                process = session[:2]
             actions = telos_actions(events, session, info.sequence, {boss.instance_id})
             tile = reader.position
             # Later phases add actors. Preserve their provenance until their roles are verified.
@@ -2219,6 +2298,34 @@ def observe(reader, duration, attempt=None, *, phase_five=False, before_sample=N
                 else []
             )
             health = npc_health_record(boss)
+            if (
+                attempt
+                and not phase_five
+                and handoff_deadline is None
+                and phase == 4
+                and boss.config_id == ACTIVE_TELOS
+                and health["current"] == 0
+                and health["max"] > 1
+            ):
+                handoff_deadline = info.monotonic_ns + PHASE_FIVE_HANDOFF_NS
+                attempt.write("phase_5_handoff_started", boss_instance_id=boss.instance_id)
+            if (
+                handoff_deadline is not None
+                and info.monotonic_ns < handoff_deadline
+                and boss.config_id == PHASE_FIVE_TELOS
+                and phase == 5
+                and (health["current"] or 0) > 0
+                and health["max"] > 1
+            ):
+                handoff_deadline = None
+                phase_five = True
+                attempt.write(
+                    "phase_5_observed",
+                    boss_instance_id=boss.instance_id,
+                    boss_config_id=boss.config_id,
+                    boss_hp=health["current"],
+                    player_hp=hp,
+                )
             state = dict(
                 session=session,
                 boss_config_id=boss.config_id,
@@ -2254,11 +2361,15 @@ def observe(reader, duration, attempt=None, *, phase_five=False, before_sample=N
         if attempt and active_seen:
             if hp == 0:
                 return "player_hp_zero"
+            if handoff_deadline is not None and info.monotonic_ns >= handoff_deadline:
+                return "phase_5_handoff_timeout"
             if (
                 info.status in (Status.AVAILABLE, Status.PARTIAL)
                 and info.reason != Reason.READ_FAILED
             ):
-                if boss is None or boss.config_id == DORMANT_TELOS:
+                if (boss is None and handoff_deadline is None) or (
+                    boss is not None and boss.config_id == DORMANT_TELOS
+                ):
                     return "telos_disappeared"
         time.sleep(POLL_SECONDS)
     return "time_limit" if attempt else 0
@@ -5014,7 +5125,7 @@ def main(argv=None, *, attempt_directory=None):
         action="store_true",
         help="Use the older Compatibility Mode account's unmodified-key calibration and defaults",
     )
-    parser.add_argument("--replay", type=Path, help="Read a local Telos observation JSONL capture")
+    parser.add_argument("--replay", type=Path, help="Read an observation or schema-1 attempt JSONL")
     parser.add_argument(
         "--record-attempt",
         action="store_true",

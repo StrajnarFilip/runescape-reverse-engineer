@@ -343,6 +343,27 @@ waits for the new actor and packed phase to agree, then records `phase_5_observe
 keeps logging native state in the same file. Reaching the handoff alone leaves the
 attempt incomplete.
 
+The read-only recorder also waits up to 18 seconds across the P4 actor gap
+after observing zero HP. Replay a compact attempt without a client or input
+device from the repository root in PowerShell.
+
+```powershell
+$env:PYTHONPATH = 'python'
+python work/telos_zero.py --replay training-data/telos-20261114T173454.045394Z.jsonl
+```
+
+`replay_finished.complete_log` indicates that an end record was present.
+The attempt's own result remains authoritative. P5 candidates require
+the instance bit, packed stage and a unique actor 22908. Match
+`p5_attack_candidate.cue_native_sequence` to `npc_animation.native_sequence`.
+`target_at_sample` is available only on a matching native source frame.
+`hit_offsets_client_ticks` are possible impact intervals relative to the
+application stamp. `overlapping_other_style` lists competing cues.
+Join `p5_impact_candidate.player_hit_sequence` to the corresponding
+`player_hitmark.native_sequence`. Multiple matching cues remain ambiguous.
+`p5_window_closed` retains unresolved cues on expiry, queue loss or interruption.
+These observations send no input and establish no server check deadline.
+
 For phase 4 golems, join `golem_prayer_cue.cue_native_sequence` to the stamped
 `npc_animation` and any associated `prayer_flick_sent`. Inspect `prayer_flick_outcome`
 and the overhead on nearby player hitmarks within `first_hit_client_tick` through

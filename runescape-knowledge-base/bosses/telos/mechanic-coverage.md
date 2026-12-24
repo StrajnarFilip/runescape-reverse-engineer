@@ -173,6 +173,25 @@ phase-5 field together start phase 5 observation in the same log. This uses the 
 still need timing and outcome evidence.
 [100% handoff trace](../../../training-data/telos-20261114T173454.045394Z.jsonl)
 
+**Observed in replay on 2026-12-24, 100% P5 only.** The trace above contains
+16 stamped `28950` applications on actor `22908`. Measure grid distance to the
+actor's anchor with the larger absolute X or Y difference. At distances 1 and
+3, five type 139 marks followed after 29–32 client logic ticks. At distance
+6, seven followed after 57–61. Four cues had no matching type 139 mark.
+An unmatched cue does not establish a miss. All twelve associations come
+from one encounter, outside the intended enrage range.
+
+**Hypothesis for future checks.** Compare Deflect Magic with each `28950`
+using offsets 25–35 at distances 1 and 3, 55–65 at distance 6, and both
+intervals elsewhere. Compare Deflect Melee with `28998` on config `22911`
+at 25–35. These intervals describe possible hit displays. The required
+prayer tick and earliest safe return to Soul Split are unknown. The trace
+contains 47 such golem cues. Eleven type 133 marks matched a single cue,
+18 matched two or three. Keep every competing source. The historical log
+lacks per-cue targeting and per-hit overhead evidence. No automatic prayer
+switch follows from these observations. Other golem configs, the final bomb,
+green beam and P5 virus responses still need independent validation.
+
 The 100% waypoint trial reached the handoff again. A separate read-only probe saw
 config `22908` with 100,000 HP at logic tick 1830745 and the phase 5 field at 1830776.
 It saw golem config `22910` with 4,500 HP. The player reached zero HP at 1831918.

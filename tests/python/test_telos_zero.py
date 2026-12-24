@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from rs3_reader.bot.attempt_log import AttemptLog
+from rs3_reader.bot.phase_five import PhaseFiveWindows
 from rs3_reader.action_bar_keys import SlotBinding
 from rs3_reader.native import (
     EncounterState,
@@ -1791,6 +1792,146 @@ class PrayerFlickerTests(unittest.TestCase):
 
 
 class PracticeRunTests(unittest.TestCase):
+    def test_compact_replay_tracks_p5_boss_and_golems_without_dispatch(self):
+        replay = controller["replay"]
+        path = (
+            Path(__file__).resolve().parents[2]
+            / "training-data/telos-20261114T173454.045394Z.jsonl"
+        )
+        stream = io.StringIO()
+        with redirect_stdout(stream):
+            replay(path)
+        records = [json.loads(line) for line in stream.getvalue().splitlines()]
+        self.assertTrue(records[-1]["complete_log"])
+        self.assertEqual(records[-1]["last_sequence"], 4791)
+        self.assertTrue(any(row["event"] == "replay" for row in records))
+        phases = {row["phase"] for row in records if row["event"] == "later_phase_cues"}
+        self.assertEqual(phases, {2, 3, 4, 5})
+        cues = [row for row in records if row["event"] == "p5_attack_candidate"]
+        self.assertEqual(sum(row["protection_candidate"] == "magic" for row in cues), 16)
+        self.assertEqual(sum(row["protection_candidate"] == "melee" for row in cues), 47)
+        self.assertTrue(any(row["overlapping_other_style"] for row in cues))
+        self.assertTrue(
+            all(not row["input_issued"] and row["prayer_check_window"] is None for row in cues)
+        )
+        marks = [row for row in records if row["event"] == "p5_impact_candidate"]
+        self.assertEqual(sum(row["type_id"] == 139 for row in marks), 12)
+        self.assertEqual(sum(row["type_id"] == 133 for row in marks), 29)
+        self.assertEqual(sum(len(row["cue_native_sequences"]) > 1 for row in marks), 18)
+        self.assertTrue(all(row["protection_verified"] is None for row in marks))
+        self.assertEqual(marks[0]["delays_client_ticks"], [57])
+
+    def test_p5_rejects_stale_stamps_cross_scene_and_ambiguous_boss(self):
+        tracker = PhaseFiveWindows()
+        state = dict(
+            session=1,
+            phase_candidate=5,
+            status=Status.AVAILABLE,
+            encounter_variables={6359: (1 << 29) | 300, 6363: 4 << 21},
+            actors={5: (22908, 100000), 6: (22911, 4500)},
+        )
+        cue = dict(
+            event="npc_animation",
+            animation_id=28950,
+            instance_id=5,
+            config_id=22908,
+            application_stamp=102,
+            client_logic_tick=103,
+            same_session=True,
+            native_sequence=3,
+            source_frame_sequence=9,
+            frame_sequence=9,
+        )
+        for invalid in (
+            dict(application_stamp=None),
+            dict(application_stamp=1),
+            dict(application_stamp=105),
+            dict(same_session=False),
+            dict(source_frame_sequence=8),
+            dict(config_id=22911),
+        ):
+            self.assertFalse(tracker.step(state, dict(cue, **invalid)))
+        self.assertFalse(tracker.step(dict(state, actors={**state["actors"], 7: (22908, 1)}), cue))
+        self.assertFalse(
+            tracker.step(dict(state, encounter_variables={6359: 300, 6363: 4 << 21}), cue)
+        )
+        self.assertEqual(len(tracker.step(state, cue)[0]["hit_offsets_client_ticks"]), 2)
+        self.assertFalse(tracker.step(state, cue))
+        # A second actor can be read later with an earlier stamp in the same frame.
+        golem = dict(
+            cue,
+            instance_id=6,
+            config_id=22911,
+            animation_id=28998,
+            application_stamp=101,
+            native_sequence=4,
+        )
+        self.assertEqual(tracker.step(state, golem)[0]["overlapping_other_style"], [3])
+        self.assertEqual(len(tracker.step(state, {"event": "queue_loss"})), 2)
+        self.assertFalse(tracker.pending)
+        tracker.step(state, cue)
+        closed = tracker.step(dict(state, session=2), dict(event="state", client_logic_tick=104))
+        self.assertEqual(closed[0]["reason"], "session_or_boss_changed")
+        self.assertFalse(tracker.pending)
+
+    def test_passive_capture_survives_p4_actor_gap_before_p5(self):
+        observe = controller["observe"]
+        reader, attempt = Mock(), Mock(engaged=False)
+        reader.combat.scene_epoch = 1
+        reader.position.valid = False
+        reader.npcs = []
+        reader.active_prayer.return_value = Prayer.MELEE
+        reader.drain_npc_action_events.return_value = ([], 0)
+        reader.drain_player_hit_events.return_value = ([], 0)
+        player = Mock()
+        player.variable.return_value = 0
+        defeated = SimpleNamespace(
+            config_id=22891,
+            instance_id=8,
+            flags=NPCFlags.HEALTH,
+            health_max=500000,
+            health_current=0,
+        )
+        final = SimpleNamespace(
+            config_id=22908,
+            instance_id=11,
+            flags=NPCFlags.HEALTH,
+            health_max=100000,
+            health_current=100000,
+        )
+        samples = []
+        for tick, (boss, phase) in enumerate(
+            ((defeated, 4), (None, 4), (None, 4), (final, 5), (None, 5))
+        ):
+            info = SimpleNamespace(
+                pid=1,
+                process_creation_time=2,
+                status=Status.AVAILABLE,
+                sequence=tick + 1,
+                npc_count=0,
+                reason=0,
+                message=b"",
+                monotonic_ns=tick * SECOND_NS,
+            )
+            samples.append((info, player, boss, phase, 9000))
+        with (
+            patch.dict(
+                observe.__globals__,
+                dict(
+                    boss_sample=Mock(side_effect=samples),
+                    player_hit_splats_record=Mock(),
+                    log=Mock(),
+                ),
+            ),
+            patch("time.sleep"),
+        ):
+            self.assertEqual(observe(reader, 60, attempt), "telos_disappeared")
+        self.assertEqual(attempt.frame.call_count, 5)
+        self.assertEqual(
+            [call.args[0] for call in attempt.write.call_args_list],
+            ["phase_5_handoff_started", "phase_5_observed"],
+        )
+
     def test_new_telos_actor_requires_the_phase_five_field(self):
         sample = controller["boss_sample"]
         boss = SimpleNamespace(config_id=22908, instance_id=45, health_current=100_000)
