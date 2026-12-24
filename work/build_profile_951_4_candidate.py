@@ -42,6 +42,9 @@ REVIEWED_BUILDS = {
     },
     "952-5": {
         "sha256": "8e09772dd20f3526b7c58775a8b32363064a28200c319ba82dae4222b33e3b2d",
+        "revision_sha256": [
+            "fafe5ae097beb659fb7167f762a406270a958e9592b5a6a7f35ed3c473c57ca8"
+        ],
         "callbacks": {0x4819D0: 0x482960, 0x481AC0: 0x482A50},
         "ui_lookup": (0xC71060, 32, 0xC783F0, 48),
         "short_windows": {
@@ -247,7 +250,8 @@ def build(reference_path, current_path, version="951-4", adjacent_reference_path
     comparisons = compare(reference_path, current_path)
     reviewed = REVIEWED_BUILDS[version]
     callbacks, ui_lookup = reviewed["callbacks"], reviewed["ui_lookup"]
-    if comparisons["current_sha256"] != reviewed["sha256"]:
+    revisions = reviewed.get("revision_sha256", [])
+    if comparisons["current_sha256"] not in (reviewed["sha256"], *revisions):
         raise ValueError("The reviewed update is not this executable")
     reference = pefile.PE(str(reference_path), fast_load=True)
     current = pefile.PE(str(current_path), fast_load=True)
@@ -369,6 +373,8 @@ def build(reference_path, current_path, version="951-4", adjacent_reference_path
                 )
             )
         profile["version"], profile["sha256"] = version, reviewed["sha256"]
+        if revisions:
+            profile["revision_sha256"] = revisions
         for row in profile["signatures"]:
             old_rva = int(row["rva"], 0)
             new_rva = mappings[old_rva]
@@ -433,7 +439,7 @@ def build(reference_path, current_path, version="951-4", adjacent_reference_path
         evidence = dict(
             schema_version=1,
             reference_sha256=comparisons["reference_sha256"],
-            updated_sha256=reviewed["sha256"],
+            updated_sha256=comparisons["current_sha256"],
             version=version,
             data_identity_checks=data_checks,
             module_guards=len(overrides),
@@ -466,6 +472,10 @@ def build(reference_path, current_path, version="951-4", adjacent_reference_path
             ):
                 raise ValueError("Adjacent guard is missing from the generated profile")
             evidence["adjacent_reference"] = adjacent_evidence
+        if comparisons["current_sha256"] in revisions:
+            baseline = PROFILES_DIRECTORY / ("profile_" + version.replace("-", "_") + ".json")
+            if profile != json.loads(baseline.read_text()):
+                raise ValueError("Revision requires a distinct acquisition layout")
         return profile, evidence
     finally:
         reference.close()

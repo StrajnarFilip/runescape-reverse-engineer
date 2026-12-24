@@ -166,3 +166,16 @@ no server prayer-check deadline was measured, and the runner still refuses the
 build before constructing input controls. Effect units and ability outcomes do
 not inherit older calibration. See
 ``docs/validation/client-profile-952-5-porting.json``.
+
+On 2026-12-24 the installed executable retained version 952-5 and reported
+SHA-256 ``fafe5ae097beb659fb7167f762a406270a958e9592b5a6a7f35ed3c473c57ca8``.
+The original reader rejected this digest. Re-running the command above on the
+revision reproduced all 49 guards, four supporting function matches, 25 code
+overrides and 14 data relocations. The builder requires an identical layout
+for this revision. Both exact hashes select that guard table. Snapshots retain
+the actual executable digest so consumers can distinguish the builds.
+
+The revised DLL returned 72 available samples in scene 30 on one process
+lifetime. The only character observed had 9,000 max HP. No input was sent.
+This confirms attachment and basic acquisition only. The December 12 prayer
+and route checks refer to the earlier digest.

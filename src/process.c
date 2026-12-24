@@ -31,17 +31,14 @@ uint64_t process_creation_time(HANDLE process)
 
 int process_select_profile(rs3_context *context, const char *sha256)
 {
-    static const client_profile *const supported_profiles[] = {
-        &profile_primary, &profile_compatibility, &profile_updated, &profile_952_4, &profile_952_5};
     context->target.profile = NULL;
 
     const client_profile *profile = NULL;
-    for (size_t index = 0; index < sizeof supported_profiles / sizeof supported_profiles[0];
-         index++)
+    for (size_t index = 0; index < profile_identity_count; index++)
     {
-        if (strcmp(sha256, supported_profiles[index]->sha256) == 0)
+        if (strcmp(sha256, profile_identities[index].sha256) == 0)
         {
-            profile = supported_profiles[index];
+            profile = profile_identities[index].profile;
             break;
         }
     }

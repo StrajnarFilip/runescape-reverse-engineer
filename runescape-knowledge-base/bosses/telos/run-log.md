@@ -1,5 +1,22 @@
 # Telos run log
 
+## 2026-12-12, 300% practice, incomplete staging
+
+**Observed on 952-5, digest beginning `8e09772d`.** The
+[decoded attempt](../../../training-data/telos-20261212T122307.524705Z.jsonl)
+starts at War's Retreat. The portal led to the Heart at (3815, 7053, 0).
+After selecting 300% and Practice mode at the Roots, row 340 records the
+platform at (16102, 2445, 0) and dormant 22892 at (16083, 2451, 0).
+VARP 6359 changed from 1498612012 to 2035482924, a change in bit 29 alone.
+Its low 12 bits were 300 on both sides. VARP 6363 changed from absent to
+zero. The phase and enrage fields remained unvalidated. Neither a visible
+dormant actor nor the low bits alone establish entry.
+
+The demonstrated approach and diagonal would end at (16096, 2445, 0) and
+(16095, 2446, 0) for this anchor. Neither move occurred. Capture stopped
+at row 822 without an end record. There was no engagement, prayer trial or
+phase clear. The log is preserved as written.
+
 ## 2026-11-16–17 original-profile P1 openings
 
 - **Observed, November 16:** the first runner incorrectly treated a visible

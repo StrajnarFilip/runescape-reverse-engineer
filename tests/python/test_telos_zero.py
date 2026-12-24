@@ -43,8 +43,9 @@ class InputBackendSelectionTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         for name in ("profile_951_4.json", "profile_952_4.json", "profile_952_5.json"):
             profile = json.loads((root / "profiles" / name).read_text())
-            with self.subTest(profile=name):
-                self.check_acquisition_profile_refusal(profile["sha256"])
+            for digest in (profile["sha256"], *profile.get("revision_sha256", [])):
+                with self.subTest(profile=name, digest=digest):
+                    self.check_acquisition_profile_refusal(digest)
 
     def check_acquisition_profile_refusal(self, sha256):
         run = controller["run"]

@@ -65,6 +65,16 @@ typedef struct client_profile
     size_t rva_relocation_count;
 } client_profile;
 
+/** Each reviewed executable digest selects one exact set of loaded-code guards. */
+typedef struct profile_identity
+{
+    const char *sha256;
+    const client_profile *profile;
+} profile_identity;
+
+extern const profile_identity profile_identities[];
+extern const size_t profile_identity_count;
+
 /** Original 951-3 executable. */
 extern const client_profile profile_primary;
 /** Compatibility Mode executable with the same combat layout and a player tile. */

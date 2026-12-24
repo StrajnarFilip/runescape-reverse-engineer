@@ -61,6 +61,16 @@ class ProfileGenerationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.generate(profile)
 
+    def test_revision_requires_a_distinct_exact_hash_and_uses_the_same_guards(self):
+        digest = self.latest["revision_sha256"][0]
+        _, source = self.generate(self.additional, self.latest)
+        self.assertIn(f'{{"{digest}", &profile_952_5}}', source)
+        for invalid in (self.primary["sha256"], self.latest["sha256"], digest, digest[:8], None):
+            profile = copy.deepcopy(self.latest)
+            profile["revision_sha256"].append(invalid)
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.generate(self.additional, profile)
+
     def test_scene_layout_requires_complete_nonzero_profile_addresses(self):
         for change in ("missing", "zero", "overflow", "unknown"):
             with self.subTest(change=change):

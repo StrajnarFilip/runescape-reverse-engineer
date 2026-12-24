@@ -393,6 +393,21 @@ def generate_source(primary, compatibility, updated, additional=()):
             )
         )
         lines.append("")
+    lines.append("const profile_identity profile_identities[] = {")
+    for name in ("primary", "compatibility", "updated"):
+        lines.append(f"    {{PROFILE_{name.upper()}_SHA256, &profile_{name}}},")
+    for profile in additional:
+        identifier = update_identifier(profile)
+        lines.append(f"    {{PROFILE_{identifier}_SHA256, &profile_{identifier}}},")
+        for digest in profile.get("revision_sha256", []):
+            lines.append(f"    {{{c_string(digest)}, &profile_{identifier}}},")
+    lines.extend(
+        (
+            "};",
+            "const size_t profile_identity_count = sizeof profile_identities / sizeof profile_identities[0];",
+            "",
+        )
+    )
     return "\n".join(lines)
 
 
@@ -408,9 +423,17 @@ def generate(primary_bytes, compatibility_bytes, updated_bytes, *additional_byte
     for profile in additional:
         validate_profiles(primary, compatibility, profile)
         update_identifier(profile)
-        if profile["sha256"] in identities or profile["version"] in versions:
+        if profile["version"] in versions:
             raise ValueError("Duplicate additional profile identity")
-        identities.append(profile["sha256"])
+        revisions = profile.get("revision_sha256", [])
+        if not isinstance(revisions, list):
+            raise ValueError("Invalid acquisition revision list")
+        for digest in (profile["sha256"], *revisions):
+            if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+                raise ValueError("Invalid acquisition SHA-256")
+            if digest in identities:
+                raise ValueError("Duplicate additional profile identity")
+            identities.append(digest)
         versions.add(profile["version"])
     header = generate_header(primary_bytes, primary, compatibility, updated, additional)
     source = generate_source(primary, compatibility, updated, additional)

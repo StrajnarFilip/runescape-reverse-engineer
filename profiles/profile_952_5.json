@@ -1,6 +1,9 @@
 {
   "version": "952-5",
   "sha256": "8e09772dd20f3526b7c58775a8b32363064a28200c319ba82dae4222b33e3b2d",
+  "revision_sha256": [
+    "fafe5ae097beb659fb7167f762a406270a958e9592b5a6a7f35ed3c473c57ca8"
+  ],
   "registry_rva": "0x172bf20",
   "registry_root_offset": 16,
   "tree_key_offset": 32,

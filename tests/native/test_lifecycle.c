@@ -190,12 +190,12 @@ static void compatibility_profile_reports_the_player_tile(void)
     fixture_destroy(test_fixture);
 }
 
-static void check_update_guards_and_lobby(const client_profile *profile)
+static void check_update_guards_and_lobby(const client_profile *profile, const char *sha256)
 {
     fixture *test_fixture = fixture_create_for_profile(profile);
     rs3_context *context = test_fixture->context;
     add_signatures(test_fixture, profile);
-    assert(process_select_profile(context, profile->sha256));
+    assert(process_select_profile(context, sha256));
     assert(context->target.profile == profile);
     assert(fixture_decode(test_fixture));
     assert(test_fixture->snapshot->player.raw_variables[RS3_HEALTH] == 8700);
@@ -216,9 +216,9 @@ static void check_update_guards_and_lobby(const client_profile *profile)
         *loaded ^= 1;
         assert(!profile_code_matches(context, guard->previous.rva, guard->previous.bytes,
                                      guard->previous.length));
-        assert(!process_select_profile(context, profile->sha256));
+        assert(!process_select_profile(context, sha256));
         *loaded ^= 1;
-        assert(process_select_profile(context, profile->sha256));
+        assert(process_select_profile(context, sha256));
     }
     fixture_put_u64(test_fixture, FIXTURE_CLIENT,
                     FIXTURE_MODULE_BASE + profile_primary.client_vtable_rva);
@@ -238,9 +238,11 @@ static void check_update_guards_and_lobby(const client_profile *profile)
 
 static void updated_profiles_reject_changed_guards_and_original_vtables(void)
 {
-    check_update_guards_and_lobby(&profile_updated);
-    check_update_guards_and_lobby(&profile_952_4);
-    check_update_guards_and_lobby(&profile_952_5);
+    check_update_guards_and_lobby(&profile_updated, profile_updated.sha256);
+    check_update_guards_and_lobby(&profile_952_4, profile_952_4.sha256);
+    check_update_guards_and_lobby(&profile_952_5, profile_952_5.sha256);
+    check_update_guards_and_lobby(
+        &profile_952_5, "fafe5ae097beb659fb7167f762a406270a958e9592b5a6a7f35ed3c473c57ca8");
 }
 
 int main(void)
