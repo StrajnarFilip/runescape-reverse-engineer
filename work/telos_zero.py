@@ -37,6 +37,7 @@ from rs3_reader.bot.damage_cadence import (
     current_telos_target,
     ready_damage,
 )
+from rs3_reader.bot.healing import PLAYER_HEALTH_EVENTS, health_interval
 from rs3_reader.bot.p1_rotation import GCD_PRECAST_MS, IntegratedP1Rotation
 from rs3_reader.bot.p1_windows import OPENING_AUTOS, OpeningWindows
 from rs3_reader.bot.phase_five import PhaseFiveWindows, TELOS as PHASE_FIVE_TELOS
@@ -2113,6 +2114,7 @@ def replay_observations(source):
     state = None
     opening = OpeningWindows()
     phase_five = PhaseFiveWindows()
+    health_rows = []
     ended = False
     for sequence, line in enumerate(source, 1):
         row = json.loads(line)
@@ -2124,6 +2126,16 @@ def replay_observations(source):
             continue
         if ended or row.get("schema_version") != 1 or row.get("sequence") != sequence:
             raise ValueError(f"Invalid attempt record at line {sequence}")
+        if health_rows and (
+            row.get("frame_sequence") != health_rows[0].get("frame_sequence")
+            or event in ("encounter_reset", "attempt_ended")
+        ):
+            evidence = health_interval(health_rows)
+            if evidence:
+                log(**evidence, source_sequence=health_rows[-1]["sequence"])
+            health_rows.clear()
+        if event in PLAYER_HEALTH_EVENTS:
+            health_rows.append(row)
         if event == "state":
             state.update(row["changes"])
         if event == "queue_loss" and row.get("npc_actions"):

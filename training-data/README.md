@@ -36,6 +36,17 @@ sample, queue loss or intervening prayer breaks the link. NPC marks also
 require an adjacent recipient sample. The baseline used a held overhead
 and has no controller requests.
 
+For `soul_split_evidence`, group by `source_frame_sequence` within the same
+attempt and session. The recorder and replay reduce the whole frame to one
+player HP interval, including all NPC and player mark sequences. The raw
+`npc_hitmark` rows repeat shared HP differences. Never sum them. A delayed
+drain, lost data, mismatched source fields or an invalid interval leaves the
+group difference unknown. `isolated_positive_sample` selects increases below
+the HP cap with Soul Split observed, one active NPC mark and no simultaneous
+player mark or inventory change. Even this filter cannot identify the
+attacker or exclude regeneration. `heal_verified` remains null. Older captures
+without native HP endpoints provide no such interval.
+
 ## Manual preparation route
 
 `telos-route-20261118-manual.jsonl` is a compact decoded record of the demonstrated

@@ -29,6 +29,13 @@ with a type 143 mark and zero adrenaline. No release 28932 was recorded.
 At 559 player HP reached zero. The account returned outside at 10,400 HP.
 This run provides neither an executed rotation nor a P1 clear.
 
+**Post-run interface observations.** The game displayed a 6,000 damage
+requirement during this 300% Tendrils and identified the revival as the
+Defence skillcape perk. These labels have no independent native decoder in
+this recording. At War's Retreat the crystal restored adrenaline from zero
+to 120% with both Lengs equipped. The reader confirmed 10,400 HP, 990 prayer
+points and no active overhead.
+
 ## 2026-12-12, 300% practice, incomplete staging
 
 **Observed on 952-5, digest beginning `8e09772d`.** The

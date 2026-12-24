@@ -26,6 +26,13 @@ spacing is a forecast for this opening. Recheck every cue because beam
 effects can alter cadence. The server check and earliest safe switch back
 remain unmeasured on this build.
 
+**Post-run check.** The client identified the 5,200 recovery as the Defence
+skillcape revival and showed a shared 30-minute cooldown. This is a label
+from the game interface, separate from the native observations. Do not infer
+the source of every type 143 mark from it. In replay, the 28 marks yield 27
+distinct HP intervals. The tick 548 interval has two player marks and two
+NPC marks. No interval passes the isolated Soul Split gain filter.
+
 ## NPC hit timing and Soul Split evidence (2026-12-24)
 
 **Observed in replay.** The [250% trace](../../training-data/telos-20261115T050912.459288Z.jsonl)

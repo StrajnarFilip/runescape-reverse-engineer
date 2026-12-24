@@ -8,6 +8,7 @@ from contextlib import ExitStack
 from unittest.mock import patch
 
 from rs3_reader.bot.attempt_log import AttemptLog
+from rs3_reader.bot.healing import health_interval
 from rs3_reader.bot.telemetry_attempt import TelemetryAttemptLog, read_attempt_records
 from rs3_reader.native import (
     Event,
@@ -24,6 +25,64 @@ from rs3_reader.native import (
 )
 from rs3_reader.prayer import Prayer
 from rs3_reader.telemetry import event_record
+
+
+class HealthIntervalTests(unittest.TestCase):
+    def setUp(self):
+        self.mark = dict(
+            event="npc_hitmark",
+            native_sequence=1,
+            frame_sequence=15,
+            source_frame_sequence=15,
+            source_scene_epoch=4,
+            source_game_tick=119,
+            same_session=True,
+            adjacent_recipient_sample=True,
+            overhead_at_sample="soul_split",
+            prayer_ack_sequence=10,
+            sample_interval_ns=28_000_000,
+            previous_player_hp=7100,
+            player_hp_at_sample=7120,
+            player_max_hp_at_sample=10400,
+            sample_hp_delta=20,
+            hit={"state": "active"},
+        )
+
+    def test_isolated_positive_sample_is_never_an_attributed_heal(self):
+        row = health_interval([self.mark])
+        self.assertTrue(row["isolated_positive_sample"])
+        self.assertEqual(row["prayer_ack_sequence"], 10)
+        self.assertIsNone(row["heal_verified"])
+        self.assertIsNone(health_interval([{"event": "npc_hitmark"}]))
+
+    def test_multiple_hits_keep_only_one_delta_and_dont_infer_a_heal(self):
+        second = dict(self.mark, native_sequence=2)
+        incoming = dict(self.mark, event="player_hitmark", native_sequence=3)
+        row = health_interval([self.mark, second, incoming, {"event": "inventory_change"}])
+        self.assertEqual(row["sample_hp_delta"], 20)
+        self.assertEqual(row["npc_hit_sequences"], [1, 2])
+        self.assertEqual(row["player_hit_sequences"], [3])
+        self.assertFalse(row["isolated_positive_sample"])
+        self.assertCountEqual(
+            row["reasons"],
+            ["multiple_npc_marks", "concurrent_player_mark", "concurrent_inventory_change"],
+        )
+
+    def test_unknown_stale_or_conflicting_samples_provide_no_hp_delta(self):
+        for change in (
+            dict(same_session=False),
+            dict(source_frame_sequence=14),
+            dict(adjacent_recipient_sample=False),
+            dict(sample_interval_ns=150_000_001),
+            dict(previous_player_hp=None),
+            dict(sample_hp_delta=120),
+        ):
+            row = health_interval([dict(self.mark, **change)])
+            self.assertIsNone(row["sample_hp_delta"])
+            self.assertIsNone(row["prayer_ack_sequence"])
+        for other in ({"event": "queue_loss"}, dict(self.mark, overhead_at_sample="melee")):
+            row = health_interval([self.mark, other])
+            self.assertIsNone(row["sample_hp_delta"])
 
 
 @unittest.skipUnless(library_path().is_file(), "Build rs3_native to run ABI tests")
@@ -113,6 +172,9 @@ class NativeAttemptLogTests(unittest.TestCase):
             now = 260
             sample(12, Prayer.MELEE)
         rows = list(map(json.loads, stream.getvalue().splitlines()))
+        evidence = [row for row in rows if row["event"] == "soul_split_evidence"]
+        self.assertEqual(len(evidence), 1)
+        self.assertIsNone(evidence[0]["sample_hp_delta"])
         outcomes = [row for row in rows if row["event"] == "prayer_flick_outcome"]
         self.assertEqual([row["outcome"] for row in outcomes], ["acknowledged", "session_changed"])
         self.assertEqual(outcomes[0]["acknowledgement_delay_ns"], 40)

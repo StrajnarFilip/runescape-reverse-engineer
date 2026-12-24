@@ -87,6 +87,16 @@ class OpeningWindowTests(unittest.TestCase):
         with redirect_stdout(output):
             list(controller["replay_observations"](self.lines))
         rows = [json.loads(line) for line in output.getvalue().splitlines()]
+        intervals = [row for row in rows if row["event"] == "soul_split_evidence"]
+        self.assertEqual(len(intervals), 27)
+        self.assertEqual(sum(len(row["npc_hit_sequences"]) for row in intervals), 28)
+        self.assertFalse(any(row["isolated_positive_sample"] for row in intervals))
+        (rebound,) = [row for row in intervals if row["source_game_tick"] == 548]
+        self.assertEqual(rebound["sample_hp_delta"], 4993)
+        self.assertEqual(rebound["player_hit_sequences"], [15, 16])
+        self.assertIn("soul_split_not_observed", rebound["reasons"])
+        self.assertIn("multiple_npc_marks", rebound["reasons"])
+        self.assertIsNone(rebound["heal_verified"])
         self.assertEqual(
             [row["event"] for row in rows if row["event"].startswith("p1_")],
             [row["event"] for row in events],

@@ -25,6 +25,7 @@ from ..telemetry import (
     npc_hit_source_record,
     spatial_actor_record,
 )
+from .healing import PLAYER_HEALTH_EVENTS, health_interval
 from .p1_windows import OpeningWindows
 from .phase_five import PhaseFiveWindows
 
@@ -75,6 +76,7 @@ class AttemptLog:
         self.inventory_events = ()
         self.inventory_lost = None
         self.snapshot_events = None
+        self.health_rows = []
         self.opening = OpeningWindows()
         self.phase_five = PhaseFiveWindows()
         self.write("attempt_started", mode=mode, enrage_label=enrage)
@@ -116,6 +118,8 @@ class AttemptLog:
             **fields,
         }
         print(json.dumps(row, separators=(",", ":"), allow_nan=False), file=self.stream, flush=True)
+        if event in PLAYER_HEALTH_EVENTS:
+            self.health_rows.append(row)
         if event in ("state", "npc_animation", "player_hitmark", "queue_loss", "received_tick"):
             for record in self.opening.step(self.previous, row):
                 self.write(**record, source_sequence=row["sequence"])
@@ -207,6 +211,7 @@ class AttemptLog:
             self.inventory_lost,
         )
         session = (info.pid, info.process_creation_time, reader.combat.scene_epoch)
+        self.health_rows.clear()
         if session != self.session:
             self.confirmed_prayer = None
             if self.pending_prayer is not None:
@@ -523,3 +528,7 @@ class AttemptLog:
                 hit=hit_record(event.hit),
                 **source,
             )
+        if npc_hits:
+            evidence = health_interval(self.health_rows)
+            if evidence:
+                self.write(**evidence)
