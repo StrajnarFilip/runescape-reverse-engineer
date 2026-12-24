@@ -32,4 +32,10 @@ int32_t event_ring_copy(const void *ring, size_t record_size, uint32_t ring_capa
                         uint32_t output_capacity, uint32_t *written, uint64_t *next_sequence,
                         uint64_t *lost);
 
+/** As event_ring_copy, but copy only a fixed-size ABI prefix from each stored record. */
+int32_t event_ring_copy_prefix(const void *ring, size_t record_size, size_t prefix_size,
+                               uint32_t ring_capacity, uint64_t latest_sequence,
+                               uint64_t after_sequence, void *output, uint32_t output_capacity,
+                               uint32_t *written, uint64_t *next_sequence, uint64_t *lost);
+
 #endif /* RS3_EVENT_RING_H */

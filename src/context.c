@@ -387,7 +387,7 @@ int32_t rs3_create(const rs3_options *options, rs3_context **out)
         options != NULL && options->retry_ms != 0 ? options->retry_ms : DEFAULT_RETRY_INTERVAL_MS;
     context->read_memory = windows_process_read;
     context->read_memory_user_data = context;
-    context->hit_events = calloc(HIT_EVENT_CAPACITY, sizeof(rs3_event));
+    context->hit_events = calloc(HIT_EVENT_CAPACITY, sizeof *context->hit_events);
     context->npc_action_events = calloc(NPC_ACTION_EVENT_CAPACITY, sizeof(rs3_npc_action_event));
     context->player_hit_events = calloc(PLAYER_HIT_EVENT_CAPACITY, sizeof(rs3_player_hit_event));
     context->npcs.identities = calloc(RS3_MAX_NPCS, sizeof(npc_identity));

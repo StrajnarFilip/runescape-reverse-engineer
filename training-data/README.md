@@ -278,6 +278,21 @@ the old `--block-black-stream` switch is accepted as a no-op. Read `beam_feeding
 player blocked the stream and the meter drained.
 A log with no `attempt_ended` was interrupted before the writer could record its outcome.
 
+For `npc_hitmark` rows with `event_timestamp_ns`, that field is Unix time and
+`observed_ns` is the monotonic sample start relative to this attempt. Older NPC
+hit rows mistakenly subtracted the monotonic origin from Unix time. Ignore their
+`observed_ns` when comparing with switches. Use the original client tick fields.
+
+New NPC hits carry `source_frame_sequence`, `source_scene_epoch`, `source_game_tick`,
+`observed_client_tick` and `overhead_at_sample` from the C queue. The row header
+describes the drain frame, which can be later. Check `same_session`, queue loss,
+`adjacent_recipient_sample` and `sample_interval_ns` before using a sample.
+`sample_hp_delta` is the difference between `player_hp_at_sample` and
+`previous_player_hp`. Group by session and source frame. A multi-hit attack
+repeats the same change on every recipient record. Count it once. Missing HP,
+an initial observation or a gap leaves the difference null. Even a positive
+delta with Soul Split active does not identify the source of the healing.
+
 Join `prayer_flick_outcome.request_sequence` to the original `prayer_flick_sent` row. An
 `acknowledged` outcome confirms the overhead observed in the client and records the sampling
 tick. Compare it with the recipient's hitmark and its client clock to assess the window.

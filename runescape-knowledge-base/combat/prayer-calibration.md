@@ -1,5 +1,21 @@
 # Soul Split and protection calibration
 
+## NPC hit timing and Soul Split evidence (2026-12-24)
+
+**Observed in replay.** The [250% trace](../../training-data/telos-20261115T050912.459288Z.jsonl)
+records two NPC marks and a single 302 HP increase at logic tick 11010.
+It also records HP increases with protection active. Neither HP gain alone nor
+the sum of mark amounts establishes Soul Split healing. The old NPC event clock
+mixed Unix and monotonic time, so use client ticks for those rows.
+
+**Native fixture check.** `rs3_npc_hit_events_since` retains the source sample's
+monotonic time, local HP, previous adjacent HP, overhead, scene and received tick
+in the existing NPC event ring. `Reader.drain_events()` reads this extended
+record. Delaying the drain across a prayer switch preserved the original
+overhead. A missing sample invalidated the HP difference. Verify these fields
+in combat before assigning any healing outcome. Attacker identity, concurrent
+damage, other heals and the server prayer check remain unresolved.
+
 ## 952-5 curse activation (2026-12-12)
 
 **Observed, outside combat:** on the hash-pinned 952-5 client, fresh native UI

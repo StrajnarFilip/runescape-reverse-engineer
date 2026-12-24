@@ -166,6 +166,7 @@ class CombatStructure(IntEnum):
     ACTION_EVENT = 3
     PLAYER_HIT_INFO = 4
     PLAYER_HIT_EVENT = 5
+    NPC_HIT_EVENT = 6
 
 
 class Container(IntEnum):
@@ -260,6 +261,16 @@ class NPCActionFlags(IntFlag):
     """enum rs3_npc_action_flags."""
 
     HAS_APPLICATION_STAMP = 1
+
+
+class NPCHitFlags(IntFlag):
+    """Source-frame validity bits in rs3_npc_hit_event."""
+
+    GAME_TICK = 1
+    PLAYER_HP = 2
+    PLAYER_MAX_HP = 4
+    ADJACENT = 8
+    PREVIOUS_HP = 16
 
 
 # ---------------------------------------------------------------------------
@@ -589,6 +600,25 @@ class Event(ctypes.Structure):
         ("name_length", ctypes.c_uint32),
         ("hit", Hit),
         ("name", ctypes.c_char * NAME_CAPACITY),
+    ]
+
+
+class NPCHitEvent(Event):
+    """Original Event prefix plus native source-frame timing and player observations."""
+
+    _fields_ = [
+        ("observed_ns", ctypes.c_uint64),
+        ("sample_sequence", ctypes.c_uint64),
+        ("scene_epoch", ctypes.c_uint64),
+        ("game_tick", ctypes.c_uint64),
+        ("previous_sample_ns", ctypes.c_uint64),
+        ("player_hp", ctypes.c_int64),
+        ("player_max_hp", ctypes.c_int64),
+        ("previous_player_hp", ctypes.c_int64),
+        ("logic_tick", ctypes.c_uint32),
+        ("active_prayer", ctypes.c_uint32),
+        ("flags", ctypes.c_uint32),
+        ("reserved", ctypes.c_uint32),
     ]
 
 
@@ -960,6 +990,7 @@ SIZED_COMBAT_STRUCTURES = {
     CombatStructure.ACTION_EVENT: NPCActionEvent,
     CombatStructure.PLAYER_HIT_INFO: PlayerHitInfo,
     CombatStructure.PLAYER_HIT_EVENT: PlayerHitEvent,
+    CombatStructure.NPC_HIT_EVENT: NPCHitEvent,
 }
 
 
@@ -1088,6 +1119,10 @@ def _function_prototypes():
         "snapshot_npcs": (i32, [handle, ctypes.POINTER(NPC), u32, ctypes.POINTER(u32)]),
         "snapshot_hits": (i32, [handle, ctypes.POINTER(Hit), u32, ctypes.POINTER(u32)]),
         "events_since": (i32, [handle, u64, ctypes.POINTER(Event), u32, *cursor_outputs]),
+        "npc_hit_events_since": (
+            i32,
+            [handle, u64, ctypes.POINTER(NPCHitEvent), u32, *cursor_outputs],
+        ),
         "snapshot_inventory_info": (i32, [handle, ctypes.POINTER(InventoryInfo), u32]),
         "snapshot_items": (i32, [handle, u32, ctypes.POINTER(Item), u32, ctypes.POINTER(u32)]),
         "snapshot_abilities": (i32, [handle, ctypes.POINTER(Ability), u32, ctypes.POINTER(u32)]),
@@ -1205,7 +1240,7 @@ class Reader:
         self.items = (Item * MAX_ITEMS)()
         self.abilities = (Ability * MAX_ABILITIES)()
         # Event batches and their cursors.
-        self.hit_events = (Event * HIT_EVENT_BATCH)()
+        self.hit_events = (NPCHitEvent * HIT_EVENT_BATCH)()
         self.hit_event_cursor = 0
         self.item_events = (ItemEvent * ITEM_EVENT_BATCH)()
         self.item_event_cursor = 0
@@ -1389,12 +1424,12 @@ class Reader:
         return events, lost_total, cursor
 
     def drain_events(self):
-        """Return (owned hit events, number of overwritten events)."""
+        """Return owned NPCHitEvent records and the number of overwritten observations."""
         events, lost, self.hit_event_cursor = self._drain(
-            self.library.rs3_events_since,
+            self.library.rs3_npc_hit_events_since,
             self.hit_event_cursor,
             self.hit_events,
-            Event,
+            NPCHitEvent,
             HIT_EVENT_QUEUE_CAPACITY // HIT_EVENT_BATCH,
         )
         return events, lost

@@ -10,6 +10,7 @@
 #include "variables.h"
 
 _Static_assert(sizeof(rs3_npc_action_event) == 80, "ABI NPC action event layout");
+_Static_assert(sizeof(rs3_npc_hit_event) == 688, "ABI NPC hit event layout");
 
 /** Raw prayer variables in rs3_combat_state order. */
 enum prayer_variable_index
@@ -56,6 +57,8 @@ uint32_t rs3_combat_sizeof(uint32_t structure)
             return sizeof(rs3_player_hit_info);
         case RS3_COMBAT_SIZE_PLAYER_HIT_EVENT:
             return sizeof(rs3_player_hit_event);
+        case RS3_COMBAT_SIZE_NPC_HIT_EVENT:
+            return sizeof(rs3_npc_hit_event);
         default:
             return 0;
     }

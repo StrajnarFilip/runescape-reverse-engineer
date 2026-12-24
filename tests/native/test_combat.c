@@ -1,6 +1,8 @@
 /* Overhead prayer flags, raw NPC animations, scene epochs and NPC action events. */
 #include "fixture.h"
 
+#include <string.h>
+
 /* Fake address of the four raw prayer variable nodes. */
 #define PRAYER_VARIABLE_NODES 0xb00000ull
 #define CURSES_VALUE          (PRAYER_VARIABLE_NODES + FIXTURE_VARIABLE_NODE_BYTES + 8)
@@ -189,6 +191,55 @@ static void reports_applied_actions_with_stamps(void)
     check_applied_actions_with_stamps(&profile_952_5);
 }
 
+static void npc_hits_preserve_source_prayer_and_hp_across_delayed_reads(void)
+{
+    fixture *test_fixture = fixture_create();
+    add_prayer_variables(test_fixture);
+    fixture_put_u32(test_fixture, CURSES_VALUE, CURSES_DEFLECT_MELEE);
+    fixture_put_u64(test_fixture, FIXTURE_VARIABLE_NODES + 8, 8200);
+    assert(fixture_decode(test_fixture));
+    uint64_t first_ns = test_fixture->snapshot->info.monotonic_ns;
+
+    fixture_put_u32(test_fixture, CURSES_VALUE, CURSES_SOUL_SPLIT);
+    fixture_put_u64(test_fixture, FIXTURE_VARIABLE_NODES + 8, 8400);
+    fixture_put_u32(test_fixture, FIXTURE_HIT_RECORD + 8, 1061);
+    assert(fixture_decode(test_fixture));
+    uint64_t second_ns = test_fixture->snapshot->info.monotonic_ns;
+
+    /* A gap in sampling cannot provide adjacent healing evidence. */
+    test_fixture->context->sample_sequence++;
+    fixture_put_u32(test_fixture, CURSES_VALUE, CURSES_DEFLECT_MAGIC);
+    fixture_put_u32(test_fixture, FIXTURE_HIT_RECORD + 8, 1062);
+    assert(fixture_decode(test_fixture));
+
+    rs3_npc_hit_event records[3];
+    rs3_event legacy[3];
+    uint32_t count;
+    uint64_t next, lost;
+    assert(rs3_combat_sizeof(RS3_COMBAT_SIZE_NPC_HIT_EVENT) == sizeof records[0]);
+    assert(rs3_npc_hit_events_since(test_fixture->context, 0, records, 3, &count, &next, &lost) ==
+           RS3_OK);
+    assert(count == 3 && next == 3 && lost == 0);
+    assert(records[0].active_prayer == RS3_PRAYER_MELEE);
+    assert(!(records[0].flags & (RS3_NPC_HIT_PREVIOUS_HP | RS3_NPC_HIT_ADJACENT)));
+    assert(records[1].active_prayer == RS3_PRAYER_SOUL_SPLIT);
+    assert(records[1].flags == (RS3_NPC_HIT_ADJACENT | RS3_NPC_HIT_PLAYER_HP |
+                                RS3_NPC_HIT_PLAYER_MAX_HP | RS3_NPC_HIT_PREVIOUS_HP));
+    assert(records[1].player_hp == 8400 && records[1].previous_player_hp == 8200);
+    assert(records[1].player_max_hp == 8700 && records[1].sample_sequence == 2);
+    assert(records[1].observed_ns == second_ns && records[1].previous_sample_ns == first_ns);
+    assert(records[1].scene_epoch == test_fixture->snapshot->combat.scene_epoch);
+    assert(records[2].active_prayer == RS3_PRAYER_MAGIC && records[2].sample_sequence == 4);
+    assert(!(records[2].flags & (RS3_NPC_HIT_PREVIOUS_HP | RS3_NPC_HIT_ADJACENT)));
+    assert(rs3_events_since(test_fixture->context, 0, legacy, 3, &count, &next, &lost) == RS3_OK);
+    assert(count == 3 && next == 3 && lost == 0);
+    for (unsigned index = 0; index < count; index++)
+    {
+        assert(memcmp(&records[index].event, &legacy[index], sizeof legacy[index]) == 0);
+    }
+    fixture_destroy(test_fixture);
+}
+
 static void reports_sequence_changes_without_stamps(void)
 {
     fixture *test_fixture = fixture_create();
@@ -220,6 +271,7 @@ int main(void)
     RUN_TEST(decodes_overheads_and_animations);
     RUN_TEST(reports_applied_actions_with_stamps);
     RUN_TEST(reports_sequence_changes_without_stamps);
+    RUN_TEST(npc_hits_preserve_source_prayer_and_hp_across_delayed_reads);
     puts("PASS: combat tests");
     return 0;
 }

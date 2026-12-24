@@ -104,6 +104,8 @@ typedef struct npc_identity
     uint32_t in_use;
     /** Bit i validates last_reported_hits[i]. */
     uint64_t reported_hit_slots;
+    uint64_t hit_sample_sequence;
+    uint64_t hit_scene_epoch;
     /** Last hit record reported for each ring slot, used for deduplication. */
     rs3_hit last_reported_hits[MAX_HITS_PER_RING];
     /** Sample, scene and action state of the previous valid animation sample. */
@@ -150,6 +152,10 @@ typedef struct npc_tracker
     /** Manager and world state that the identities belong to. */
     uint64_t registry_manager;
     uint64_t registry_world_state;
+    /** Previous NPC frame, used only for adjacent samples of the same recipient. */
+    uint64_t previous_sample_ns;
+    int64_t previous_player_hp;
+    int previous_hp_valid;
     /** Per-frame values indexed like rs3_snapshot.npcs. */
     uint64_t staged_actor_addresses[RS3_MAX_NPCS];
     uint32_t staged_action_stamps[RS3_MAX_NPCS];
@@ -233,7 +239,7 @@ struct rs3_context
     rs3_telos_cleanse cleanse_chat_cached;
 
     /* Bounded observation queues, protected by event_queue_lock. */
-    rs3_event *hit_events;
+    rs3_npc_hit_event *hit_events;
     uint64_t hit_event_sequence;
     rs3_npc_action_event *npc_action_events;
     uint64_t npc_action_event_sequence;

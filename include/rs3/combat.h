@@ -57,8 +57,40 @@ enum rs3_combat_structure
     RS3_COMBAT_SIZE_ANIMATION = 2,
     RS3_COMBAT_SIZE_ACTION_EVENT = 3,
     RS3_COMBAT_SIZE_PLAYER_HIT_INFO = 4,
-    RS3_COMBAT_SIZE_PLAYER_HIT_EVENT = 5
+    RS3_COMBAT_SIZE_PLAYER_HIT_EVENT = 5,
+    RS3_COMBAT_SIZE_NPC_HIT_EVENT = 6
 };
+
+/** Validity bits for the source frame of an NPC hit. */
+enum rs3_npc_hit_flags
+{
+    RS3_NPC_HIT_GAME_TICK = 1,
+    RS3_NPC_HIT_PLAYER_HP = 2,
+    RS3_NPC_HIT_PLAYER_MAX_HP = 4,
+    RS3_NPC_HIT_ADJACENT = 8, /**< Same recipient in the immediately preceding scene sample. */
+    RS3_NPC_HIT_PREVIOUS_HP = 16
+};
+
+/** A mark on the recipient NPC and local observations from its first active sample.
+ * The attacker and cause of any HP change are unknown. All marks from one sample
+ * share the same HP pair. Never sum their HP changes.
+ */
+typedef struct rs3_npc_hit_event
+{
+    rs3_event event;          /**< Original event and Unix timestamp. */
+    uint64_t observed_ns;     /**< Monotonic start of the source sample. */
+    uint64_t sample_sequence; /**< Source rs3_info.sequence, not the queue drain frame. */
+    uint64_t scene_epoch;
+    uint64_t game_tick;          /**< Received ordinal when RS3_NPC_HIT_GAME_TICK is set. */
+    uint64_t previous_sample_ns; /**< Monotonic start when RS3_NPC_HIT_ADJACENT is set. */
+    int64_t player_hp;
+    int64_t player_max_hp;
+    int64_t previous_player_hp;
+    uint32_t logic_tick;
+    uint32_t active_prayer; /**< enum rs3_prayer_id, including UNKNOWN. */
+    uint32_t flags;         /**< enum rs3_npc_hit_flags. */
+    uint32_t reserved;
+} rs3_npc_hit_event;
 
 /**
  * An observed application of an NPC action animation, detected between two
@@ -112,6 +144,11 @@ typedef struct rs3_player_hit_event
 
 /** Returns the size of the structure identified by enum rs3_combat_structure, or 0. */
 RS3_API uint32_t rs3_combat_sizeof(uint32_t structure);
+
+/** Copy extended NPC hits using the same queue, cursors and loss policy as rs3_events_since. */
+RS3_API int32_t rs3_npc_hit_events_since(rs3_context *context, uint64_t after,
+                                         rs3_npc_hit_event *out, uint32_t capacity,
+                                         uint32_t *written, uint64_t *next, uint64_t *lost);
 
 /** Copy the observed auto-retaliate setting (0 off, 1 on, -1 unavailable). */
 RS3_API int32_t rs3_snapshot_auto_retaliate(const rs3_snapshot *snapshot, int32_t *out);

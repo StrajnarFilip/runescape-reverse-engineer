@@ -124,6 +124,10 @@ static void reports_buffers_and_independent_event_cursors(void)
     }
     assert(rs3_events_since(context, 0, &event, 1, &count, &next, &lost) == RS3_OK);
     assert(lost == 3 && count == 1 && next == 4 && event.sequence == 4);
+    rs3_npc_hit_event extended;
+    assert(rs3_npc_hit_events_since(context, 0, &extended, 1, &count, &next, &lost) == RS3_OK);
+    assert(lost == 3 && count == 1 && next == 4 && extended.event.sequence == 4);
+    assert(memcmp(&extended.event, &event, sizeof event) == 0);
     assert(rs3_events_since(context, UINT64_MAX, &event, 1, &count, &next, &lost) ==
            RS3_E_ARGUMENT);
     fixture_destroy(test_fixture);

@@ -599,11 +599,43 @@ static void retire_unlisted_identities(rs3_context *context, const uint32_t *run
 
 /** Appends one hit observation to the hit event queue. */
 static void publish_hit_event(rs3_context *context, const rs3_snapshot *snapshot,
-                              const rs3_npc *npc, const rs3_hit *hit)
+                              const rs3_npc *npc, const rs3_hit *hit, int adjacent)
 {
     uint64_t sequence = ++context->hit_event_sequence;
-    rs3_event *event = &context->hit_events[event_ring_index(sequence, HIT_EVENT_CAPACITY)];
-    memset(event, 0, sizeof *event);
+    rs3_npc_hit_event *record =
+        &context->hit_events[event_ring_index(sequence, HIT_EVENT_CAPACITY)];
+    memset(record, 0, sizeof *record);
+    record->observed_ns = snapshot->info.monotonic_ns;
+    record->sample_sequence = snapshot->info.sequence;
+    record->scene_epoch = snapshot->combat.scene_epoch;
+    record->logic_tick = snapshot->info.logic_tick;
+    record->active_prayer = rs3_combat_active_prayer(&snapshot->combat);
+    if (snapshot->encounter.game_tick.valid)
+    {
+        record->flags |= RS3_NPC_HIT_GAME_TICK;
+        record->game_tick = snapshot->encounter.game_tick.counter;
+    }
+    if (snapshot->player.valid_variables & (1ull << RS3_HEALTH))
+    {
+        record->flags |= RS3_NPC_HIT_PLAYER_HP;
+        record->player_hp = snapshot->player.raw_variables[RS3_HEALTH];
+    }
+    if (snapshot->player.valid_variables & (1ull << RS3_MAX_HEALTH))
+    {
+        record->flags |= RS3_NPC_HIT_PLAYER_MAX_HP;
+        record->player_max_hp = snapshot->player.raw_variables[RS3_MAX_HEALTH];
+    }
+    if (adjacent)
+    {
+        record->flags |= RS3_NPC_HIT_ADJACENT;
+        record->previous_sample_ns = context->npcs.previous_sample_ns;
+        if (context->npcs.previous_hp_valid)
+        {
+            record->flags |= RS3_NPC_HIT_PREVIOUS_HP;
+            record->previous_player_hp = context->npcs.previous_player_hp;
+        }
+    }
+    rs3_event *event = &record->event;
     event->sequence = sequence;
     event->observed_at_ns = snapshot->info.timestamp_ns;
     event->process_creation_time = context->target.process_creation_time;
@@ -620,6 +652,11 @@ static void publish_hit_event(rs3_context *context, const rs3_snapshot *snapshot
 static void publish_new_hits(rs3_context *context, const rs3_snapshot *snapshot, const rs3_npc *npc,
                              npc_identity *identity)
 {
+    int adjacent = snapshot->combat.scene_epoch != 0 &&
+                   identity->hit_scene_epoch == snapshot->combat.scene_epoch &&
+                   identity->hit_sample_sequence + 1 == snapshot->info.sequence;
+    identity->hit_scene_epoch = snapshot->combat.scene_epoch;
+    identity->hit_sample_sequence = snapshot->info.sequence;
     for (uint32_t index = 0; index < npc->hit_count; index++)
     {
         const rs3_hit *hit = &snapshot->hits[npc->hit_offset + index];
@@ -636,7 +673,7 @@ static void publish_new_hits(rs3_context *context, const rs3_snapshot *snapshot,
         }
         identity->last_reported_hits[hit->slot] = *hit;
         identity->reported_hit_slots |= slot_bit;
-        publish_hit_event(context, snapshot, npc, hit);
+        publish_hit_event(context, snapshot, npc, hit, adjacent);
     }
 }
 
@@ -668,6 +705,9 @@ void npc_commit_frame(rs3_context *context, rs3_snapshot *snapshot, const uint32
         npc_animation_commit_action(context, snapshot, identity, index);
         publish_new_hits(context, snapshot, npc, identity);
     }
+    tracker->previous_sample_ns = snapshot->info.monotonic_ns;
+    tracker->previous_hp_valid = (snapshot->player.valid_variables & (1ull << RS3_HEALTH)) != 0;
+    tracker->previous_player_hp = snapshot->player.raw_variables[RS3_HEALTH];
     snapshot->info.event_sequence = context->hit_event_sequence;
     ReleaseSRWLockExclusive(&context->event_queue_lock);
 }

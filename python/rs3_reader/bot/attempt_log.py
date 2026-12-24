@@ -17,7 +17,13 @@ from ..native import (
     Variable,
 )
 from ..prayer import Prayer
-from ..telemetry import SnapshotEvents, effects_record, hit_record, spatial_actor_record
+from ..telemetry import (
+    SnapshotEvents,
+    effects_record,
+    hit_record,
+    npc_hit_source_record,
+    spatial_actor_record,
+)
 
 SCHEMA_VERSION = 1
 CLEANSE_MAX_AGE_CLIENT_TICKS = 50
@@ -386,12 +392,19 @@ class AttemptLog:
                 hit=hit_record(event.hit),
             )
         for event in npc_hits:
+            source = npc_hit_source_record(event)
+            same_process = (event.pid, event.process_creation_time) == session[:2]
             self.write(
                 "npc_hitmark",
                 native_sequence=event.sequence,
                 instance_id=event.instance_id,
                 config_id=event.config_id,
-                observed_ns=self.relative_ns(event.observed_at_ns),
-                same_process=(event.pid, event.process_creation_time) == session[:2],
+                event_timestamp_ns=event.observed_at_ns,
+                observed_ns=self.relative_ns(getattr(event, "observed_ns", None)),
+                same_process=same_process,
+                same_session=(
+                    same_process and bool(session[2]) and source["source_scene_epoch"] == session[2]
+                ),
                 hit=hit_record(event.hit),
+                **source,
             )

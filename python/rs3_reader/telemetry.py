@@ -20,6 +20,7 @@ from .native import (
     HazardFlags,
     NPCFlags,
     NPCActionFlags,
+    NPCHitFlags,
     PointerCandidateFlags,
     MinimapCandidateFlags,
     Reader,
@@ -383,11 +384,39 @@ def hit_record(hit):
     }
 
 
+def npc_hit_source_record(event):
+    """Keep the original sample's prayer and HP even if the worker has advanced."""
+    flags = NPCHitFlags(getattr(event, "flags", 0))
+    adjacent = bool(flags & NPCHitFlags.ADJACENT)
+    previous_hp = (
+        event.previous_player_hp if adjacent and flags & NPCHitFlags.PREVIOUS_HP else None
+    )
+    hp = event.player_hp if flags & NPCHitFlags.PLAYER_HP else None
+    prayer = Prayer(getattr(event, "active_prayer", Prayer.UNKNOWN))
+    return {
+        "source_frame_sequence": getattr(event, "sample_sequence", None),
+        "source_scene_epoch": getattr(event, "scene_epoch", None),
+        "source_game_tick": event.game_tick if flags & NPCHitFlags.GAME_TICK else None,
+        "observed_client_tick": getattr(event, "logic_tick", None),
+        "adjacent_recipient_sample": adjacent,
+        "sample_interval_ns": event.observed_ns - event.previous_sample_ns if adjacent else None,
+        "overhead_at_sample": prayer.name.lower() if prayer != Prayer.UNKNOWN else None,
+        "player_hp_at_sample": hp,
+        "player_max_hp_at_sample": (
+            event.player_max_hp if flags & NPCHitFlags.PLAYER_MAX_HP else None
+        ),
+        "previous_player_hp": previous_hp,
+        "sample_hp_delta": hp - previous_hp if hp is not None and previous_hp is not None else None,
+    }
+
+
 def event_record(event):
     """Return the JSON record of one hit observation with its recipient."""
     return dict(
         hit_record(event.hit),
+        **npc_hit_source_record(event),
         native_event_sequence=event.sequence,
+        observed_ns=getattr(event, "observed_ns", None),
         observed_at_ms=event.observed_at_ns // 1_000_000,
         pid=event.pid,
         process_creation_time=event.process_creation_time,

@@ -19,6 +19,22 @@ int32_t rs3_events_since(rs3_context *context, uint64_t after, rs3_event *out, u
         return RS3_E_ARGUMENT;
     }
     AcquireSRWLockShared(&context->event_queue_lock);
+    int32_t result = event_ring_copy_prefix(
+        context->hit_events, sizeof *context->hit_events, sizeof *out, HIT_EVENT_CAPACITY,
+        context->hit_event_sequence, after, out, capacity, written, next, lost);
+    ReleaseSRWLockShared(&context->event_queue_lock);
+    return result;
+}
+
+int32_t rs3_npc_hit_events_since(rs3_context *context, uint64_t after, rs3_npc_hit_event *out,
+                                 uint32_t capacity, uint32_t *written, uint64_t *next,
+                                 uint64_t *lost)
+{
+    if (!cursor_arguments_are_valid(context, out, capacity, written, next, lost))
+    {
+        return RS3_E_ARGUMENT;
+    }
+    AcquireSRWLockShared(&context->event_queue_lock);
     int32_t result =
         event_ring_copy(context->hit_events, sizeof *out, HIT_EVENT_CAPACITY,
                         context->hit_event_sequence, after, out, capacity, written, next, lost);

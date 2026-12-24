@@ -9,11 +9,79 @@ from unittest.mock import patch
 
 from rs3_reader.bot.attempt_log import AttemptLog
 from rs3_reader.bot.telemetry_attempt import TelemetryAttemptLog, read_attempt_records
-from rs3_reader.native import ItemChange, ItemEvent, Reader, library_path
+from rs3_reader.native import (
+    Event,
+    ItemChange,
+    ItemEvent,
+    NPCHitEvent,
+    NPCHitFlags,
+    Reader,
+    library_path,
+)
+from rs3_reader.prayer import Prayer
+from rs3_reader.telemetry import event_record
 
 
 @unittest.skipUnless(library_path().is_file(), "Build rs3_native to run ABI tests")
 class NativeAttemptLogTests(unittest.TestCase):
+    def test_npc_hits_keep_source_prayer_tick_hp_and_separate_clocks(self):
+        stream = io.StringIO()
+        origin = 2_000_000_000
+        unix_ns = 1_800_000_000_000_000_000
+        flags = (
+            NPCHitFlags.ADJACENT
+            | NPCHitFlags.PLAYER_HP
+            | NPCHitFlags.PLAYER_MAX_HP
+            | NPCHitFlags.PREVIOUS_HP
+            | NPCHitFlags.GAME_TICK
+        )
+        event = NPCHitEvent(
+            sequence=7,
+            sample_sequence=4,
+            scene_epoch=9,
+            observed_ns=origin + 30_000_000,
+            observed_at_ns=unix_ns,
+            previous_sample_ns=origin + 20_000_000,
+            active_prayer=Prayer.SOUL_SPLIT,
+            config_id=22891,
+            game_tick=45,
+            logic_tick=1234,
+            player_hp=8450,
+            previous_player_hp=8200,
+            player_max_hp=10400,
+            flags=flags,
+        )
+        with Reader(pid=0xFFFFFFFF, worker_hz=0) as reader:
+            info, *_ = reader.sample()
+            info.pid, info.process_creation_time = 22, 33
+            event.pid, event.process_creation_time = 22, 33
+            reader.combat.scene_epoch = 10
+            attempt = AttemptLog(
+                stream, mode="observation", enrage=None, monotonic_ns=lambda: origin
+            )
+            with patch.object(reader, "drain_events", return_value=([event], 1)):
+                attempt.frame(
+                    reader, info, phase=None, actions=[], action_loss=0, hits=[], hit_loss=0
+                )
+        rows = [json.loads(line) for line in stream.getvalue().splitlines()]
+        row = next(item for item in rows if item["event"] == "npc_hitmark")
+        self.assertEqual(row["event_timestamp_ns"], unix_ns)
+        self.assertEqual(row["observed_ns"], 30_000_000)
+        self.assertEqual(row["sample_interval_ns"], 10_000_000)
+        self.assertTrue(row["same_process"])
+        self.assertFalse(row["same_session"])
+        self.assertEqual(row["source_frame_sequence"], 4)
+        self.assertEqual(row["source_game_tick"], 45)
+        self.assertEqual(row["overhead_at_sample"], "soul_split")
+        self.assertEqual(row["sample_hp_delta"], 250)
+        self.assertEqual(event_record(event)["observed_ns"], origin + 30_000_000)
+        self.assertEqual(event_record(event)["sample_hp_delta"], 250)
+        event.flags = NPCHitFlags.PLAYER_HP
+        self.assertIsNone(event_record(event)["sample_hp_delta"])
+        self.assertIsNone(event_record(event)["source_game_tick"])
+        self.assertIsNone(event_record(Event(observed_at_ns=unix_ns))["observed_ns"])
+        self.assertIsNone(event_record(Event())["overhead_at_sample"])
+
     def test_frame_drains_each_queue_once_and_preserves_unknown_initial_inventory(self):
         stream = io.StringIO()
         with Reader(pid=0xFFFFFFFF, worker_hz=0) as reader:
