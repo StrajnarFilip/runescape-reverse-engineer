@@ -18,6 +18,8 @@
 #define TELOS_ENRAGE_MASK          4095u
 #define MAX_SUPPORTED_ENRAGE       4000u
 #define ACTIVE_TELOS_CONFIG_ID     22891
+#define DORMANT_TELOS_CONFIG_ID    22892
+#define TELOS_WAKE_SEQUENCE        28962
 #define LAST_VALIDATED_STAGE       3u
 #define TELOS_INSTANCE_GUARD_BIT   (1u << 29)
 #define ZERO_ENRAGE_MAX_HP         400000u
@@ -57,12 +59,14 @@ _Static_assert(sizeof(rs3_encounter_raw) == 32, "ABI encounter raw");
 _Static_assert(sizeof(rs3_game_tick) == 40, "ABI game tick");
 _Static_assert(sizeof(rs3_encounter_state) == 472, "ABI encounter state");
 _Static_assert(sizeof(rs3_telos_cleanse) == 16, "ABI Telos cleanse");
+_Static_assert(sizeof(rs3_telos_activation) == 56, "ABI Telos activation");
 
 void encounter_clear(rs3_snapshot *snapshot)
 {
     memset(&snapshot->encounter, 0, sizeof snapshot->encounter);
     snapshot->auto_retaliate = -1;
     snapshot->telos_cleanse = (rs3_telos_cleanse){.reason = RS3_ENCOUNTER_UNMAPPED};
+    snapshot->telos_activation = (rs3_telos_activation){.reason = RS3_ENCOUNTER_UNMAPPED};
     snapshot->encounter.game_tick.phase_ms = NAN;
     snapshot->encounter.game_tick.uncertainty_ms = NAN;
     snapshot->encounter_tick_owner = 0;
@@ -184,23 +188,9 @@ static void invalidate_semantics(rs3_encounter_state *state)
     state->stage_raw.source_varbit = TELOS_STAGE_VARBIT;
 }
 
-/** Match the single captured active form; dormant entities and duplicate forms cannot authorize
- * data. */
-static const rs3_npc *active_telos(const rs3_snapshot *snapshot)
+/** Require one unambiguous form inside the instance, excluding the entrance NPC. */
+static const rs3_npc *instance_telos(const rs3_snapshot *snapshot)
 {
-    const rs3_npc *active = NULL;
-    for (uint32_t index = 0; index < snapshot->info.npc_count; index++)
-    {
-        const rs3_npc *npc = &snapshot->npcs[index];
-        if ((npc->flags & RS3_NPC_CONFIG) && npc->config_id == ACTIVE_TELOS_CONFIG_ID)
-        {
-            if (active != NULL)
-            {
-                return NULL;
-            }
-            active = npc;
-        }
-    }
     int instance_guard = 0;
     for (uint32_t index = 0; index < snapshot->encounter.raw_count; index++)
     {
@@ -210,7 +200,121 @@ static const rs3_npc *active_telos(const rs3_snapshot *snapshot)
             instance_guard = ((uint32_t)raw->value & TELOS_INSTANCE_GUARD_BIT) != 0;
         }
     }
-    return instance_guard ? active : NULL;
+    if (!instance_guard)
+    {
+        return NULL;
+    }
+    const rs3_npc *form = NULL;
+    for (uint32_t index = 0; index < snapshot->info.npc_count; index++)
+    {
+        const rs3_npc *npc = &snapshot->npcs[index];
+        if ((npc->flags & RS3_NPC_CONFIG) &&
+            (npc->config_id == ACTIVE_TELOS_CONFIG_ID || npc->config_id == DORMANT_TELOS_CONFIG_ID))
+        {
+            if (form != NULL)
+            {
+                return NULL;
+            }
+            form = npc;
+        }
+    }
+    return form;
+}
+
+static const rs3_npc *active_telos(const rs3_snapshot *snapshot)
+{
+    const rs3_npc *form = instance_telos(snapshot);
+    return form && form->config_id == ACTIVE_TELOS_CONFIG_ID ? form : NULL;
+}
+
+/** Restrict both sides of the transition to complete, co-located actor observations. */
+static const rs3_npc *opening_form(const rs3_snapshot *snapshot)
+{
+    const rs3_encounter_state *state = &snapshot->encounter;
+    const rs3_actor_spatial *player = &snapshot->spatial.player;
+    const uint32_t required = RS3_SPATIAL_TILE | RS3_SPATIAL_SAME_WORLD;
+    if (!state->game_tick.valid || !state->stage_raw.valid || state->stage_raw.value != 0 ||
+        !state->scene_epoch || !state->sample_sequence || !state->observed_ns ||
+        snapshot->info.skipped_npcs || !player->instance_id || !player->tile.valid ||
+        (player->valid_mask & required) != required)
+    {
+        return NULL;
+    }
+    const rs3_npc *form = instance_telos(snapshot);
+    if (!form || !form->instance_id || !(form->flags & RS3_NPC_HEALTH) ||
+        form->health_current <= 0 || form->health_current > form->health_max)
+    {
+        return NULL;
+    }
+    uint32_t index = (uint32_t)(form - snapshot->npcs);
+    if (index >= snapshot->spatial.npc_count)
+    {
+        return NULL;
+    }
+    const rs3_actor_spatial *pose = &snapshot->npc_spatial[index];
+    if (pose->instance_id != form->instance_id || pose->runtime_id != form->runtime_id ||
+        (pose->valid_mask & required) != required || !pose->tile.valid ||
+        pose->tile.plane != player->tile.plane)
+    {
+        return NULL;
+    }
+    if (form->config_id == DORMANT_TELOS_CONFIG_ID)
+    {
+        const rs3_npc_animation *animation = &snapshot->npc_animations[index];
+        return animation->valid && animation->instance_id == form->instance_id &&
+                       animation->runtime_id == form->runtime_id &&
+                       animation->action_sequence == TELOS_WAKE_SEQUENCE
+                   ? form
+                   : NULL;
+    }
+    return form->health_max > 1 && (pose->valid_mask & RS3_SPATIAL_TARGET) &&
+                   pose->target_kind == RS3_SPATIAL_TARGET_PLAYER && pose->target_runtime_id >= 0 &&
+                   (uint32_t)pose->target_runtime_id == player->runtime_id
+               ? form
+               : NULL;
+}
+
+/** Compare only adjacent published frames. Never recreate the edge from an active-only pair. */
+static void observe_activation(const rs3_snapshot *previous, rs3_snapshot *snapshot,
+                               const rs3_npc *active)
+{
+    const rs3_encounter_state *before = &previous->encounter;
+    const rs3_encounter_state *now = &snapshot->encounter;
+    const rs3_actor_spatial *player = &snapshot->spatial.player;
+    if (before->pid != now->pid || before->process_creation_time != now->process_creation_time ||
+        before->scene_epoch != now->scene_epoch ||
+        before->sample_sequence + 1 != now->sample_sequence ||
+        now->observed_ns <= before->observed_ns ||
+        now->observed_ns - before->observed_ns > TICK_MAX_SAMPLE_GAP_NS ||
+        now->game_tick.counter - before->game_tick.counter > 1 ||
+        previous->spatial.player.instance_id != player->instance_id ||
+        previous->spatial.player.runtime_id != player->runtime_id)
+    {
+        return;
+    }
+    const rs3_npc *prior = opening_form(previous);
+    if (!prior || prior->instance_id != active->instance_id ||
+        prior->runtime_id != active->runtime_id)
+    {
+        return;
+    }
+    if (prior->config_id == DORMANT_TELOS_CONFIG_ID)
+    {
+        snapshot->telos_activation =
+            (rs3_telos_activation){.sample_sequence = now->sample_sequence,
+                                   .observed_ns = now->observed_ns,
+                                   .game_tick = now->game_tick.counter,
+                                   .instance_id = active->instance_id,
+                                   .player_instance_id = player->instance_id,
+                                   .runtime_id = active->runtime_id,
+                                   .player_index = player->runtime_id,
+                                   .valid = 1};
+    }
+    else if (previous->telos_activation.valid &&
+             previous->telos_activation.game_tick == now->game_tick.counter)
+    {
+        snapshot->telos_activation = previous->telos_activation;
+    }
 }
 
 /** Read just the exact system line confirmed by the 250% P2 capture. */
@@ -546,6 +650,17 @@ void encounter_commit(rs3_context *context, rs3_snapshot *snapshot)
     state->scene_epoch = snapshot->combat.scene_epoch;
     state->pid = context->target.pid;
     state->process_creation_time = context->target.process_creation_time;
+    snapshot->telos_activation = (rs3_telos_activation){.reason = RS3_NOT_SET};
+    const rs3_npc *form = opening_form(snapshot);
+    if (form && form->config_id == ACTIVE_TELOS_CONFIG_ID)
+    {
+        AcquireSRWLockShared(&context->latest_frame_lock);
+        if (context->latest_frame)
+        {
+            observe_activation(context->latest_frame, snapshot, form);
+        }
+        ReleaseSRWLockShared(&context->latest_frame_lock);
+    }
 }
 
 uint32_t rs3_encounter_sizeof(uint32_t structure)
@@ -562,6 +677,8 @@ uint32_t rs3_encounter_sizeof(uint32_t structure)
             return sizeof(rs3_encounter_state);
         case RS3_ENCOUNTER_SIZE_TELOS_CLEANSE:
             return sizeof(rs3_telos_cleanse);
+        case RS3_ENCOUNTER_SIZE_TELOS_ACTIVATION:
+            return sizeof(rs3_telos_activation);
         default:
             return 0;
     }

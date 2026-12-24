@@ -715,6 +715,15 @@ class IntegratedP1Rotation(P1ActionEvidence):
             if action.get("completion") == "attempt":
                 self.optional_items[action["id"]] = action, world, sent_ns
         self.reason = "awaiting_individual_native_confirmations"
+        trigger = {}
+        if self.engine.current_step.get("requires_wake_edge"):
+            edge = world.raw["encounter"]["telos_activation"]
+            trigger = {
+                "activation_frame": edge["sample_sequence"],
+                "activation_tick": edge["game_tick"],
+                "activation_age_at_send_ns": sent_ns - edge["observed_ns"],
+                "deadline_margin_ns": batch.deadline_ns - sent_ns,
+            }
         return [
             dict(
                 event="p1_batch_sent",
@@ -724,5 +733,6 @@ class IntegratedP1Rotation(P1ActionEvidence):
                 sent_ns=sent_ns,
                 server_same_tick_confirmed=False,
                 confirmations_pending=True,
+                **trigger,
             )
         ] + self._report()

@@ -97,13 +97,23 @@ int32_t rs3_snapshot_auto_retaliate(const rs3_snapshot *snapshot, int32_t *out)
 }
 
 int32_t rs3_snapshot_telos_cleanse(const rs3_snapshot *snapshot, rs3_telos_cleanse *out,
-                                  uint32_t out_size)
+                                   uint32_t out_size)
 {
     if (!snapshot || !out)
     {
         return RS3_E_ARGUMENT;
     }
     return copy_record(&snapshot->telos_cleanse, sizeof *out, out, out_size);
+}
+
+int32_t rs3_snapshot_telos_activation(const rs3_snapshot *snapshot, rs3_telos_activation *out,
+                                      uint32_t out_size)
+{
+    if (!snapshot || !out)
+    {
+        return RS3_E_ARGUMENT;
+    }
+    return copy_record(&snapshot->telos_activation, sizeof *out, out, out_size);
 }
 
 int32_t rs3_snapshot_hazard_info(const rs3_snapshot *snapshot, rs3_hazard_info *out,

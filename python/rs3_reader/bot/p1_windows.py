@@ -71,6 +71,34 @@ def _context(state):
     return (state["session"], key, pose["runtime_id"]), actor, recipient
 
 
+def _activation_details(state, row, identity, recipient):
+    """Compare the C transition with the independently reconstructed opening if recorded."""
+    edge = state.get("telos_activation")
+    if edge is None:
+        return {}
+    source = edge.get("sample_sequence")
+    stamp = edge.get("observed_ns")
+    if (
+        edge.get("valid") is not True
+        or edge.get("reason") != 0
+        or type(source) is not int
+        or type(row.get("frame_sequence")) is not int
+        or not 0 < source <= row["frame_sequence"]
+        or type(stamp) is not int
+        or type(row.get("observed_ns")) is not int
+        or stamp > row["observed_ns"]
+        or edge.get("game_tick") != row["game_tick"]
+        or (edge.get("instance_id"), edge.get("runtime_id")) != identity[1:]
+        or (edge.get("player_instance_id"), edge.get("player_index")) != recipient
+    ):
+        return {"native_activation_matched": False}
+    return {
+        "native_activation_matched": True,
+        "activation_frame": source,
+        "activation_age_at_sample_ns": row["observed_ns"] - stamp,
+    }
+
+
 class OpeningWindows:
     """Follow a single dormant-to-active lifetime through its first special."""
 
@@ -182,6 +210,7 @@ class OpeningWindows:
                         next_auto_candidate_tick=self.forecast,
                         player_target_observed=state.get("combat_target"),
                         input_issued=False,
+                        **_activation_details(state, row, identity, recipient),
                     )
                 )
         if self.activation is not None and (

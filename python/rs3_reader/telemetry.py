@@ -1118,6 +1118,24 @@ class NativeTelemetry:
         )
 
 
+def telos_activation_record(reader):
+    """Copy the observed transition without substituting the current snapshot's time."""
+    edge = getattr(reader, "telos_activation", None)
+    if edge is None or not edge.valid:
+        return {"valid": False, "reason": edge.reason if edge is not None else "unavailable"}
+    return {
+        "valid": True,
+        "reason": edge.reason,
+        "sample_sequence": edge.sample_sequence,
+        "observed_ns": edge.observed_ns,
+        "game_tick": edge.game_tick,
+        "instance_id": edge.instance_id,
+        "runtime_id": edge.runtime_id,
+        "player_instance_id": edge.player_instance_id,
+        "player_index": edge.player_index,
+    }
+
+
 def extend_encounter_record(record, reader):
     """Add P2 C observations; raw candidates never establish semantic values."""
     state = reader.encounter
@@ -1189,6 +1207,7 @@ def extend_encounter_record(record, reader):
         "status": PLAYER_HIT_STATUS_NAMES.get(state.status, "unavailable"),
         "reason": state.reason,
         "stage_raw": observation(state.stage_raw),
+        "telos_activation": telos_activation_record(reader),
         "raw_candidates": {
             str(state.raw[index].varp_id): observation(state.raw[index])
             for index in range(state.raw_count)

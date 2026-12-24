@@ -24,6 +24,7 @@ from ..telemetry import (
     hit_record,
     npc_hit_source_record,
     spatial_actor_record,
+    telos_activation_record,
 )
 from .healing import PLAYER_HEALTH_EVENTS, health_interval
 from .p1_windows import OpeningWindows
@@ -267,6 +268,9 @@ class AttemptLog:
             if hazard.flags & HazardFlags.SCENE_LOCATION
         ]
         effects = effects_record(reader)
+        activation = telos_activation_record(reader)
+        if activation["valid"]:
+            activation["observed_ns"] = self.relative_ns(activation["observed_ns"])
         for effect in effects["entries"] or ():
             # Expiry stamps and presence changes suffice to reconstruct a validated timer.
             effect.pop("remaining_ms")
@@ -279,6 +283,7 @@ class AttemptLog:
             "client_version": reader.client_version(),
             "phase_candidate": phase,
             "telos_targets": telos_targets,
+            "telos_activation": activation,
             "phase": encounter.phase.value if encounter.phase.valid else None,
             "enrage": encounter.enrage.value if encounter.enrage.valid else None,
             "meter": encounter.meter.value if encounter.meter.valid else None,

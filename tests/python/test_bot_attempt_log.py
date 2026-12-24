@@ -24,7 +24,7 @@ from rs3_reader.native import (
     library_path,
 )
 from rs3_reader.prayer import Prayer
-from rs3_reader.telemetry import event_record
+from rs3_reader.telemetry import event_record, extend_encounter_record
 
 
 class HealthIntervalTests(unittest.TestCase):
@@ -87,6 +87,30 @@ class HealthIntervalTests(unittest.TestCase):
 
 @unittest.skipUnless(library_path().is_file(), "Build rs3_native to run ABI tests")
 class NativeAttemptLogTests(unittest.TestCase):
+    def test_activation_frame_is_absolute_in_telemetry_and_relative_in_attempts(self):
+        stream = io.StringIO()
+        attempt = AttemptLog(stream, mode="observation", enrage=300, monotonic_ns=lambda: 100)
+        with Reader(pid=0xFFFFFFFF, worker_hz=0) as reader:
+            info, *_ = reader.sample()
+            edge = reader.telos_activation
+            edge.valid, edge.reason, edge.sample_sequence = 1, 0, 2822
+            edge.observed_ns, edge.game_tick = 500, 508
+            edge.instance_id, edge.runtime_id = 1, 62
+            edge.player_instance_id, edge.player_index = 1, 306
+            record = extend_encounter_record({}, reader)["encounter"]["telos_activation"]
+            for sequence in (2825, 2826, 2827):
+                info.sequence = sequence
+                if sequence == 2827:
+                    edge.valid, edge.reason = 0, 1
+                attempt.frame(reader, info, phase=1, actions=[], action_loss=0, hits=[], hit_loss=0)
+        events = [
+            row["changes"]["telos_activation"]
+            for row in map(json.loads, stream.getvalue().splitlines())
+            if "telos_activation" in row.get("changes", {})
+        ]
+        self.assertEqual(record["observed_ns"], 500)
+        self.assertEqual(events, [dict(record, observed_ns=400), {"valid": False, "reason": 1}])
+
     def test_telos_target_changes_without_animation_require_matching_actor_and_plane(self):
         stream = io.StringIO()
         attempt = AttemptLog(stream, mode="observation", enrage=300)

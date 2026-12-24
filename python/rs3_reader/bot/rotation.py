@@ -675,9 +675,8 @@ class OrderedP1Rotation:
         self._last_sample = None
         self._last_time = None
         self._encounter_identity = None
-        self._dormant_seen = False
-        self._wake_observed_ns = None
-        self._wake_tick = None
+        self._last_dormant = None
+        self._wake = None
 
     @property
     def complete(self):
@@ -750,6 +749,64 @@ class OrderedP1Rotation:
             "npc", actor.instance_id.value, actor.runtime_id.value, actor.config_id.value
         )
 
+    def _wake_deadline(self, world, target):
+        """Bind A/S/G to the original C frame even if the Python loop skipped it."""
+        limit = self.document["maximum_age_ms"] * NS_PER_MS
+        if self._wake is not None and world.now_ns > self._wake["observed_ns"] + limit:
+            self.fault = "wake_window_missed"
+            return None
+        encounter = world.raw.get("encounter")
+        if not isinstance(encounter, Mapping) or any(
+            encounter.get(name) != expected
+            for name, expected in (
+                ("sample_sequence", world.sample_sequence),
+                ("pid", world.session.pid),
+                ("process_creation_time", world.session.process_creation_time),
+                ("scene_epoch", world.session.scene_epoch),
+            )
+        ):
+            self.fault = "wake_session_mismatch"
+            return None
+        edge = encounter.get("telos_activation")
+        if (
+            not isinstance(edge, Mapping)
+            or edge.get("valid") is not True
+            or edge.get("reason") != 0
+            or not _integer(edge.get("sample_sequence"), 1)
+            or edge["sample_sequence"] > world.sample_sequence
+            or not _integer(edge.get("observed_ns"), 1)
+            or edge["observed_ns"] > world.observed_ns
+            or (
+                self._last_dormant is not None
+                and (
+                    edge["sample_sequence"] <= self._last_dormant[0]
+                    or edge["observed_ns"] <= self._last_dormant[1]
+                )
+            )
+            or (edge["sample_sequence"] == world.sample_sequence)
+            != (edge["observed_ns"] == world.observed_ns)
+            or not _integer(edge.get("game_tick"))
+            or not _integer(edge.get("player_instance_id"), 1)
+            or not _integer(edge.get("player_index"))
+            or edge.get("instance_id") != target.instance_id
+            or edge.get("runtime_id") != target.runtime_id
+        ):
+            self.fault = "native_wake_unavailable"
+            return None
+        deadline = edge["observed_ns"] + limit
+        tick = world.game_tick
+        if (
+            world.now_ns > deadline
+            or not self._fresh(tick)
+            or not isinstance(tick.value, Mapping)
+            or tick.value.get("index") != edge["game_tick"]
+            or (self._wake is not None and edge != self._wake)
+        ):
+            self.fault = "wake_window_missed"
+            return None
+        self._wake = edge
+        return deadline
+
     def step(self, world, readiness=None):
         """Offer the current whole batch only after every action is explicitly ready.
 
@@ -800,15 +857,10 @@ class OrderedP1Rotation:
             return None
         dormant = target.config_id == self.document["dormant_config_id"]
         if dormant:
-            self._dormant_seen = True
-        elif self.document.get("require_dormant_start") and not self._dormant_seen:
+            self._last_dormant = world.sample_sequence, world.observed_ns
+        elif self.document.get("require_dormant_start") and self._last_dormant is None:
             self.fault = "dormant_start_not_observed"
             return None
-        elif self._wake_observed_ns is None:
-            self._wake_observed_ns = world.observed_ns
-            tick = world.game_tick
-            if self._fresh(tick) and isinstance(tick.value, Mapping):
-                self._wake_tick = tick.value.get("index")
         if self._pending:
             if (
                 world.now_ns - self._pending[1]
@@ -827,20 +879,13 @@ class OrderedP1Rotation:
         ):
             self.reasons = ("phase_one_not_observed",)
             return None
+        deadline = world.observed_ns + self.document["maximum_age_ms"] * NS_PER_MS
         if step.get("requires_wake_edge"):
-            if dormant or self._wake_observed_ns is None:
+            if dormant:
                 self.reasons = ("waiting_for_native_wake_candidate",)
                 return None
-            tick = world.game_tick
-            if world.now_ns - self._wake_observed_ns > self.document[
-                "maximum_age_ms"
-            ] * NS_PER_MS or (
-                self._wake_tick is not None
-                and self._fresh(tick)
-                and isinstance(tick.value, Mapping)
-                and tick.value.get("index") != self._wake_tick
-            ):
-                self.fault = "wake_window_missed"
+            deadline = self._wake_deadline(world, target)
+            if deadline is None:
                 return None
         if step.get("requires_target", True) and self._target(world) != target:
             self.reasons = ("exact_live_telos_target_unavailable",)
@@ -873,7 +918,7 @@ class OrderedP1Rotation:
             world.sample_sequence,
             world.observed_ns,
             world.now_ns,
-            world.observed_ns + self.document["maximum_age_ms"] * NS_PER_MS,
+            deadline,
         )
         return self._offer
 

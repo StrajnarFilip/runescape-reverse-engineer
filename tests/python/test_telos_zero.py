@@ -63,6 +63,32 @@ class OpeningWindowTests(unittest.TestCase):
             events.extend(tracker.step(state, row))
         return events
 
+    def test_replay_can_compare_a_native_activation_without_retiming_legacy_rows(self):
+        def annotate(row):
+            if row["sequence"] == 186:
+                row["changes"]["telos_activation"] = dict(
+                    valid=True,
+                    reason=0,
+                    sample_sequence=2821,
+                    game_tick=508,
+                    observed_ns=row["observed_ns"] - 30_000_000,
+                    instance_id=1,
+                    runtime_id=62,
+                    player_instance_id=1,
+                    player_index=306,
+                )
+
+        def unrelated(row):
+            annotate(row)
+            if row["sequence"] == 186:
+                row["changes"]["telos_activation"]["player_index"] = 307
+
+        self.assertNotIn("native_activation_matched", self.trace(end=186)[0])
+        wake = self.trace(annotate, end=186)[0]
+        self.assertTrue(wake["native_activation_matched"])
+        self.assertEqual(wake["activation_age_at_sample_ns"], 30_000_000)
+        self.assertFalse(self.trace(unrelated, end=186)[0]["native_activation_matched"])
+
     def test_recorded_wake_and_all_seven_impacts_are_reproducible_without_input(self):
         events = self.trace()
         self.assertEqual(len(events), 16)

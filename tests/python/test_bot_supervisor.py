@@ -867,6 +867,18 @@ class P1AttemptTests(unittest.TestCase):
                 },
             },
         )
+        if not dormant:
+            record["encounter"]["telos_activation"] = dict(
+                valid=True,
+                reason=0,
+                sample_sequence=self.sample,
+                observed_ns=int(self.now),
+                instance_id=4,
+                runtime_id=7,
+                game_tick=20,
+                player_instance_id=8,
+                player_index=306,
+            )
         self.current = WorldState.from_telemetry(record)
         return record
 

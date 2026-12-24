@@ -87,13 +87,33 @@ typedef struct rs3_telos_cleanse
     uint32_t reason;
 } rs3_telos_cleanse;
 
+/**
+ * First native frame of the observed dormant-to-active Telos form change.
+ * The active actor referenced the same local player. The timestamp is the frame
+ * start on the monotonic clock, not a server deadline or proof of targetability.
+ * Later snapshots on the same received tick retain the original provenance.
+ */
+typedef struct rs3_telos_activation
+{
+    uint64_t sample_sequence;
+    uint64_t observed_ns;
+    uint64_t game_tick;
+    uint64_t instance_id;
+    uint64_t player_instance_id;
+    uint32_t runtime_id;
+    uint32_t player_index;
+    uint32_t valid;
+    uint32_t reason;
+} rs3_telos_activation;
+
 enum rs3_encounter_structure
 {
     RS3_ENCOUNTER_SIZE_VALUE = 1,
     RS3_ENCOUNTER_SIZE_RAW,
     RS3_ENCOUNTER_SIZE_GAME_TICK,
     RS3_ENCOUNTER_SIZE_STATE,
-    RS3_ENCOUNTER_SIZE_TELOS_CLEANSE
+    RS3_ENCOUNTER_SIZE_TELOS_CLEANSE,
+    RS3_ENCOUNTER_SIZE_TELOS_ACTIVATION
 };
 
 /** Return an encounter structure's byte size, or zero. */
@@ -111,6 +131,10 @@ RS3_API int32_t rs3_snapshot_encounter(const rs3_snapshot *snapshot, rs3_encount
 /** Copy the newest recognized cleanse message within the last 64 chat lines. */
 RS3_API int32_t rs3_snapshot_telos_cleanse(const rs3_snapshot *snapshot, rs3_telos_cleanse *out,
                                            uint32_t out_size);
+
+/** Copy the current tick's form transition. Check valid and the original frame age. */
+RS3_API int32_t rs3_snapshot_telos_activation(const rs3_snapshot *snapshot,
+                                              rs3_telos_activation *out, uint32_t out_size);
 
 #ifdef __cplusplus
 }

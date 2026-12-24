@@ -73,6 +73,28 @@ requires an actual application on the same actor, and closes on lost events,
 changed identity, missing ticks or another attack pattern. See the run log
 and ``training-data/README.md`` for the limits of the impact evidence.
 
+Wake timing for the ordered opening
+-----------------------------------
+
+``rs3_snapshot_telos_activation`` copies the first observed active frame into
+caller-owned storage. The C collector compares adjacent snapshots of the same
+process, scene, player and boss. It requires the instance bit, raw stage zero,
+a valid received tick, a unique dormant 22892 playing 28962, then 22891 with
+positive HP and a target reference to the local player. The tick may advance
+by at most one between frames. A gap longer than 150 ms, missing pose,
+ambiguous actor or lost target breaks continuity. A valid observation retains
+its original frame and time through the same received tick only.
+
+``Reader.telos_activation`` and telemetry ``encounter.telos_activation`` expose
+that source. The Python coordinator requires the edge after its last dormant
+sample and checks the current actor, session and tick. The writer has until
+the original frame start plus the profile's 150 ms allowance to submit
+Target Cycle, vulnerability bomb and Greater Barge in order. A delayed Python
+read consumes part of that allowance. Missing evidence stops this opening.
+Older logs still replay observationally. Live validation of the new field,
+target selection, bomb consumption and the Barge cooldown remains separate.
+The deadline limits observation age and does not establish server acceptance.
+
 Win32 submits each prepared batch in one balanced input call. Three 50 ms
 presses would otherwise overrun the shared 100 ms snapshot guard. OS insertion
 order does not establish server-tick placement. Arduino remains selectable;

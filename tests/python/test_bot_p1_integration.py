@@ -159,6 +159,9 @@ class IntegratedP1Tests(unittest.TestCase):
                     time_ms=self.fixture.now // fixtures.MS + (50 if step_index == 2 else 1800),
                 )
                 record["game_tick"]["value"]["index"] += 3 * step_index
+                record["encounter"]["telos_activation"]["game_tick"] = record["game_tick"]["value"][
+                    "index"
+                ]
                 record["equipment"]["slots"][0]["item_id"] = main_hand
                 if neck is not None:
                     record["equipment"]["slots"].append(
@@ -370,6 +373,66 @@ class IntegratedP1Tests(unittest.TestCase):
             [event["action"] for event in events if event["event"] == "p1_action_confirmed"],
             ["target_cycle", "vulnerability", "greater_barge"],
         )
+
+    def test_skipped_wake_frame_uses_the_original_budget_for_all_three_actions(self):
+        self.first_two_batches()
+        self.fixture.sample += 1
+        record, _ = self.world(dormant=False, time_ms=10280)
+        edge = record["encounter"]["telos_activation"]
+        edge["sample_sequence"] -= 1
+        edge["observed_ns"] -= 97 * fixtures.MS
+        world = self.use(record)
+        self.opening.observe(world)
+        events = self.opening.dispatch(world)
+        sent = next(event for event in events if event["event"] == "p1_batch_sent")
+        self.assertEqual(sent["actions"], ["target_cycle", "vulnerability", "greater_barge"])
+        self.assertEqual(sent["activation_frame"], edge["sample_sequence"])
+        self.assertEqual(sent["activation_tick"], 20)
+        self.assertEqual(sent["activation_age_at_send_ns"], 97 * fixtures.MS)
+        self.assertEqual(sent["deadline_margin_ns"], 53 * fixtures.MS)
+
+    def test_no_asg_when_first_python_frame_is_late_or_missing_native_evidence(self):
+        for change in (
+            {"sample_sequence": 4, "observed_ns": 10199 * fixtures.MS},
+            {"sample_sequence": 3, "observed_ns": 10150 * fixtures.MS},
+            {"valid": False},
+            {"game_tick": 19},
+            {"instance_id": 5},
+            {"runtime_id": 8},
+            {"player_instance_id": 0},
+            {"sample_sequence": 6},
+            {"observed_ns": 10351 * fixtures.MS},
+            None,
+        ):
+            with self.subTest(change=change):
+                self.setUp()
+                self.first_two_batches()
+                self.fixture.sample += 1
+                record, _ = self.world(dormant=False, time_ms=10350)
+                if change is None:
+                    del record["encounter"]["telos_activation"]
+                else:
+                    record["encounter"]["telos_activation"].update(change)
+                world = self.use(record)
+                self.opening.observe(world)
+                self.opening.dispatch(world)
+                self.assertTrue(self.opening.stopped)
+                self.assertEqual(len(self.fixture.calls), 2)
+
+    def test_writer_refuses_when_wake_expires_while_preparing_asg(self):
+        self.first_two_batches()
+        self.fixture.sample += 1
+        record, _ = self.world(dormant=False, time_ms=10350)
+        edge = record["encounter"]["telos_activation"]
+        edge["sample_sequence"] -= 1
+        edge["observed_ns"] -= 140 * fixtures.MS
+        world = self.use(record)
+        self.opening.observe(world)
+        self.fixture.now += 11 * fixtures.MS
+        self.opening.dispatch(world)
+        self.assertTrue(self.opening.stopped)
+        self.assertIn("p1_batch_identity_or_age_changed", self.opening.reason)
+        self.assertEqual(len(self.fixture.calls), 2)
 
     def test_priority_deferral_preserves_first_wake_and_rejects_a_late_asg(self):
         self.first_two_batches()

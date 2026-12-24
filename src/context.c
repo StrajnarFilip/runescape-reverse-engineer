@@ -96,6 +96,7 @@ static void copy_frame(rs3_snapshot *destination, const rs3_snapshot *source)
     destination->encounter = source->encounter;
     destination->pointer_walk = source->pointer_walk;
     destination->telos_cleanse = source->telos_cleanse;
+    destination->telos_activation = source->telos_activation;
     destination->encounter_tick_owner = source->encounter_tick_owner;
     destination->encounter_tick_world_state = source->encounter_tick_world_state;
     destination->encounter_tick_last_change_ns = source->encounter_tick_last_change_ns;

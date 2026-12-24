@@ -17,6 +17,15 @@ NPC instance and carries runtime ID, target and reason. A resolved target
 of kind `none` differs from an unavailable pose. `combat_target` is the
 player's own selection.
 
+New schema 1 logs include `state.changes.telos_activation`. When valid, its
+`sample_sequence`, attempt-relative `observed_ns`, `game_tick` and both actor
+identities describe the original C form change. A later `valid=false` clears
+it. On replay, `p1_wake_candidate.native_activation_matched` compares that
+record with the independently reconstructed form and target. The field is
+absent on older attempts. For a dispatched A/S/G batch, check
+`p1_batch_sent.activation_frame`, `activation_tick`, `activation_age_at_send_ns`
+and `deadline_margin_ns`, then inspect each `p1_action_confirmed` separately.
+
 Run `python work/telos_zero.py --replay training-data/telos-20261224T181131.243296Z.jsonl`
 with `PYTHONPATH=python`. Compare `forecast_tick` and `observed_tick` on
 `p1_melee_candidate` and `p1_tendrils_candidate`. Join the melee candidate

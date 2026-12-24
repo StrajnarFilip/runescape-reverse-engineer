@@ -936,12 +936,29 @@ class TelosCleanse(ctypes.Structure):
     ]
 
 
+class TelosActivation(ctypes.Structure):
+    """Original frame and actor identities of a same-tick Telos form transition."""
+
+    _fields_ = [
+        ("sample_sequence", ctypes.c_uint64),
+        ("observed_ns", ctypes.c_uint64),
+        ("game_tick", ctypes.c_uint64),
+        ("instance_id", ctypes.c_uint64),
+        ("player_instance_id", ctypes.c_uint64),
+        ("runtime_id", ctypes.c_uint32),
+        ("player_index", ctypes.c_uint32),
+        ("valid", ctypes.c_uint32),
+        ("reason", ctypes.c_uint32),
+    ]
+
+
 SIZED_ENCOUNTER_STRUCTURES = {
     1: EncounterValue,
     2: EncounterRaw,
     3: GameTick,
     4: EncounterState,
     5: TelosCleanse,
+    6: TelosActivation,
 }
 
 
@@ -1084,6 +1101,7 @@ def _function_prototypes():
         "encounter_sizeof": (u32, [u32]),
         "snapshot_encounter": (i32, [handle, ctypes.POINTER(EncounterState), u32]),
         "snapshot_telos_cleanse": (i32, [handle, ctypes.POINTER(TelosCleanse), u32]),
+        "snapshot_telos_activation": (i32, [handle, ctypes.POINTER(TelosActivation), u32]),
         "combat_sizeof": (u32, [u32]),
         "snapshot_combat": (i32, [handle, ctypes.POINTER(CombatState), u32]),
         "snapshot_auto_retaliate": (i32, [handle, ctypes.POINTER(i32)]),
@@ -1217,6 +1235,7 @@ class Reader:
         self.effects = (Effect * EFFECT_COUNT)()
         self.encounter = EncounterState()
         self.telos_cleanse = TelosCleanse()
+        self.telos_activation = TelosActivation()
         self.hazard_info = HazardInfo()
         self.hazards = (Hazard * MAX_HAZARDS)()
         self.player = Player()
@@ -1360,6 +1379,7 @@ class Reader:
         copy_array(library.rs3_snapshot_effects, self.effects)
         copy_record(library.rs3_snapshot_encounter, self.encounter)
         copy_record(library.rs3_snapshot_telos_cleanse, self.telos_cleanse)
+        copy_record(library.rs3_snapshot_telos_activation, self.telos_activation)
         copy_record(library.rs3_snapshot_hazard_info, self.hazard_info)
         copy_array(library.rs3_snapshot_hazards, self.hazards)
         copy_record(library.rs3_snapshot_player, self.player)

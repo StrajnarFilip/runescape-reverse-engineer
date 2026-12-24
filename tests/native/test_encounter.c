@@ -222,6 +222,127 @@ static void publish_tick_baseline(fixture *test_fixture)
            sizeof *test_fixture->snapshot);
 }
 
+/** Replay the form, pose and tick evidence at the 300% practice opening. */
+static fixture *opening_fixture(void)
+{
+    fixture *sample = fixture_create();
+    rs3_snapshot *frame = sample->snapshot;
+    sample->context->target.pid = 14;
+    sample->context->target.process_creation_time = 55;
+    frame->info.sequence = 2821;
+    frame->info.monotonic_ns = 88975287700ull;
+    frame->combat.scene_epoch = 9;
+    frame->encounter.game_tick = (rs3_game_tick){.counter = 507, .valid = 1};
+    frame->encounter.raw_count = 1;
+    frame->encounter.raw[0] = (rs3_encounter_raw){.value = 2035482924, .varp_id = 6359, .valid = 1};
+    frame->encounter.stage_raw.valid = 1;
+    frame->info.npc_count = frame->spatial.npc_count = 1;
+    frame->npcs[0] = (rs3_npc){.instance_id = 1,
+                               .runtime_id = 62,
+                               .config_id = 22892,
+                               .flags = RS3_NPC_CONFIG | RS3_NPC_HEALTH,
+                               .health_current = 1,
+                               .health_max = 1};
+    frame->npc_animations[0] = (rs3_npc_animation){.instance_id = 1,
+                                                   .runtime_id = 62,
+                                                   .config_id = 22892,
+                                                   .action_sequence = 28962,
+                                                   .valid = 1};
+    frame->spatial.player =
+        (rs3_actor_spatial){.instance_id = 1,
+                            .runtime_id = 306,
+                            .valid_mask = RS3_SPATIAL_TILE | RS3_SPATIAL_SAME_WORLD,
+                            .tile = {.valid = 1}};
+    frame->npc_spatial[0] = frame->spatial.player;
+    frame->npc_spatial[0].runtime_id = 62;
+    encounter_commit(sample->context, frame);
+    publish_tick_baseline(sample);
+    frame->info.sequence++;
+    frame->info.monotonic_ns = 89005287700ull;
+    frame->encounter.game_tick.counter = 508;
+    frame->npcs[0].config_id = frame->npc_animations[0].config_id = 22891;
+    frame->npcs[0].health_current = frame->npcs[0].health_max = 600000;
+    frame->npc_spatial[0].valid_mask |= RS3_SPATIAL_TARGET;
+    frame->npc_spatial[0].target_kind = RS3_SPATIAL_TARGET_PLAYER;
+    frame->npc_spatial[0].target_runtime_id = 306;
+    return sample;
+}
+
+static void activation_preserves_the_native_source_frame_until_tick_change(void)
+{
+    fixture *sample = opening_fixture();
+    rs3_snapshot *frame = sample->snapshot;
+    rs3_telos_activation result;
+    assert(rs3_encounter_sizeof(RS3_ENCOUNTER_SIZE_TELOS_ACTIVATION) == sizeof result);
+    assert(rs3_snapshot_telos_activation(NULL, &result, sizeof result) == RS3_E_ARGUMENT);
+    assert(rs3_snapshot_telos_activation(frame, &result, 1) == RS3_E_ABI);
+    for (uint32_t index = 0; index < 5; index++)
+    {
+        encounter_commit(sample->context, frame);
+        assert(rs3_snapshot_telos_activation(frame, &result, sizeof result) == RS3_OK);
+        assert(result.valid && !result.reason && result.sample_sequence == 2822);
+        assert(result.observed_ns == 89005287700ull && result.game_tick == 508);
+        assert(result.instance_id == 1 && result.runtime_id == 62);
+        assert(result.player_instance_id == 1 && result.player_index == 306);
+        publish_tick_baseline(sample);
+        frame->info.sequence++;
+        frame->info.monotonic_ns += 50000000;
+    }
+    frame->encounter.game_tick.counter++;
+    encounter_commit(sample->context, frame);
+    assert(!frame->telos_activation.valid && !frame->telos_activation.observed_ns);
+    encounter_clear(frame);
+    assert(!frame->telos_activation.valid &&
+           frame->telos_activation.reason == RS3_ENCOUNTER_UNMAPPED);
+    fixture_destroy(sample);
+}
+
+static void activation_rejects_gaps_and_ambiguous_evidence(void)
+{
+    fixture *sample = opening_fixture();
+    rs3_snapshot *frame = sample->snapshot;
+    rs3_snapshot *prior = sample->context->latest_frame;
+#define REJECT_CHANGED(field, value)                                                               \
+    do                                                                                             \
+    {                                                                                              \
+        uint64_t saved = (field);                                                                  \
+        (field) = (value);                                                                         \
+        encounter_commit(sample->context, frame);                                                  \
+        assert(!frame->telos_activation.valid);                                                    \
+        (field) = saved;                                                                           \
+    } while (0)
+    REJECT_CHANGED(prior->encounter.pid, 2);
+    REJECT_CHANGED(prior->encounter.process_creation_time, 3);
+    REJECT_CHANGED(prior->encounter.scene_epoch, 7);
+    REJECT_CHANGED(prior->encounter.sample_sequence, 2800);
+    REJECT_CHANGED(prior->encounter.observed_ns, frame->info.monotonic_ns - 150000001);
+    REJECT_CHANGED(prior->encounter.game_tick.counter, 506);
+    REJECT_CHANGED(prior->npc_animations[0].action_sequence, 28929);
+    REJECT_CHANGED(prior->encounter.raw[0].value, 300);
+    REJECT_CHANGED(prior->spatial.player.instance_id, 2);
+    REJECT_CHANGED(frame->encounter.game_tick.valid, 0);
+    REJECT_CHANGED(frame->encounter.stage_raw.value, 1);
+    REJECT_CHANGED(frame->info.skipped_npcs, 1);
+    REJECT_CHANGED(frame->npc_spatial[0].target_runtime_id, 307);
+    REJECT_CHANGED(frame->npc_spatial[0].target_kind, RS3_SPATIAL_TARGET_NPC);
+    REJECT_CHANGED(frame->npc_spatial[0].tile.plane, 1);
+    REJECT_CHANGED(frame->npcs[0].health_current, 0);
+    frame->npcs[1] = prior->npcs[0];
+    REJECT_CHANGED(frame->info.npc_count, 2);
+#undef REJECT_CHANGED
+    encounter_commit(sample->context, frame);
+    assert(frame->telos_activation.valid);
+    frame->npc_spatial[0].target_runtime_id = 307;
+    encounter_commit(sample->context, frame);
+    publish_tick_baseline(sample);
+    frame->info.sequence++;
+    frame->info.monotonic_ns += 50000000;
+    frame->npc_spatial[0].target_runtime_id = 306;
+    encounter_commit(sample->context, frame);
+    assert(!frame->telos_activation.valid);
+    fixture_destroy(sample);
+}
+
 static void received_counter_is_independent_of_client_clock_and_telos(void)
 {
     fixture *test_fixture = tick_fixture();
@@ -405,6 +526,8 @@ int main(void)
     RUN_TEST(snapshot_accessor_and_commit_preserve_provenance);
     RUN_TEST(labelled_phases_and_enrage_require_active_telos);
     RUN_TEST(compatibility_phase_requires_zero_enrage_and_matching_hp);
+    RUN_TEST(activation_preserves_the_native_source_frame_until_tick_change);
+    RUN_TEST(activation_rejects_gaps_and_ambiguous_evidence);
     RUN_TEST(received_counter_is_independent_of_client_clock_and_telos);
     RUN_TEST(compatibility_received_counter_requires_its_own_handler);
     RUN_TEST(tick_rejects_torn_owner_counter_and_instruction_guard);

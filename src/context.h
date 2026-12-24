@@ -78,6 +78,7 @@ struct rs3_snapshot
     rs3_actor_spatial npc_spatial[RS3_MAX_NPCS];
     rs3_encounter_state encounter;
     rs3_telos_cleanse telos_cleanse;
+    rs3_telos_activation telos_activation;
     /* P2 adjacency baseline; never part of the public snapshot ABI. */
     uint64_t encounter_tick_owner;
     uint64_t encounter_tick_world_state;

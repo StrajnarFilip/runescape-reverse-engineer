@@ -350,6 +350,25 @@ class OrderedP1Tests(unittest.TestCase):
         if dormant:
             record["telos"] = {"phase": None}
             record["npcs"]["entities"][0]["config_id"] = 22892
+        else:
+            record["game_tick"] = dict(value={"index": 20}, age_ms=0, source="synthetic_tick")
+            record["encounter"] = dict(
+                pid=1,
+                process_creation_time=2,
+                scene_epoch=3,
+                sample_sequence=sequence,
+                telos_activation=dict(
+                    valid=True,
+                    reason=0,
+                    sample_sequence=sequence,
+                    observed_ns=time_ms * MS,
+                    instance_id=4,
+                    runtime_id=7,
+                    game_tick=20,
+                    player_instance_id=8,
+                    player_index=306,
+                ),
+            )
         if dormant or not selected:
             record["player"]["target"] = {"kind": "none"}
         return WorldState.from_telemetry(record)

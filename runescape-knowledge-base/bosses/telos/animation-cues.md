@@ -9,7 +9,7 @@ The 2026-11-13 capture began with dormant Telos in a 0% Practice Mode instance. 
 | `28932` | Tendrils release, followed by a hitmark and two `28929` applications before Uppercut. | End the Tendrils response and count the release as one slot for the next forecast. |
 | `28938` | Charge and Uppercut sequence. Two type `144` player hitmarks appeared about 4.09 and 4.20 seconds after separate applications. | Optional Surge trial 3.6–4.0 seconds after the cue. Verify displacement and damage from the resulting trace. |
 | `28935` | Hold Still after two separately animated autos. The capture showed a normal hit, a heavier hit and later landing damage within this sequence. | Prepare Anticipation after the second auto following Uppercut. The observed special can trigger Freedom. With Surge configured, try to leave the landing area after the follow-up hit. |
-| `28962` | Wake-up animation on dormant and active Telos. | Ignore for the auto count. |
+| `28962` | Wake-up animation on dormant and active Telos. | Ignore for the auto count. Match the dormant animation to the actor's subsequent form change. |
 | `28963` | Repeats during phase handoffs, including the P1→P2 input lockout. | Record the raw ID. Use phase bits and boss HP to recognize the transition. This cue offers no protection flick. |
 | `28942` | P4 weak anima bomb throw. The account owner says it follows a full charge bar, usually by the second font, and the soft typeless hit can be blocked by Resonance cast on its tick or halved by Reflect. In all four logged bombs (100% and 250%) the typeless hit, 5,228 to 6,102, started 113 to 116 client logic ticks (2.26 to 2.32 s) after the cue was observed: the start of cue tick +4. Tick labels in the logs read +2 or +3 because they lag the boundary. An 853 melee hit at +2 preceded one of them. | Deflect Melee on +1 and +2. Resonance (in its GCD slot) or Disruption Shield (off the GCD, via Spellbook Swap) is pressed 1.75 to 2.05 s after the cue, during tick +3, so it is up exactly on the hit. Reflect is used from 0.6 s when neither is available. Golem hits can still consume a single-hit block first (account owner). |
 | `28930` | Phase opener. A replay found no player hitmark within three received ticks of 53 occurrences across P2 to P4. | Use as a rotation cue. Wait for an attack cue before changing overhead protection. |
@@ -17,6 +17,14 @@ The 2026-11-13 capture began with dormant Telos in a 0% Practice Mode instance. 
 The next Tendrils after Hold Still also followed two separate `28929` applications. An ordinary hit embedded in Hold Still could account for the shorter visible count. Keep the count for anticipation and use the special's animation ID to confirm the mechanic. If melee distance changes, capture the next auto before expanding the count to spells. [PVME attack pattern and mechanics](https://pvme.io/pvme-guides/basic-guides/telos-basic/#attack-pattern)
 
 The same P1 melee and special IDs were seen in the isolated 300% captures. The 0% client-to-hitmark intervals are observations. The exact safe movement and prayer switching times still need separate trials. [300% calibration report](../../../docs/validation/telos-prayer-calibration-2026-11-10.json)
+
+In the [December 24 practice capture](../../../training-data/telos-20261224T181131.243296Z.jsonl),
+row 186 at frame 2822 shows the same actor changing from 22892 to 22891 and
+targeting the local player. Row 187 records the active 28962 application
+97.2732 ms later. Both occurred on received tick 508. The player still had
+no target. The C activation record now preserves the earlier frame for the
+Python opening. Its tests reconstruct the transition from this evidence.
+This attempt predates that field and did not verify an A/S/G submission.
 
 In the defensive capture, Hold Still began about 1.29 seconds after the second separately animated melee auto following Uppercut. The script expires that Anticipation forecast 2.4 seconds after the second auto. This is a practice trial cutoff for stale counts. The actual Hold Still animation can still trigger Freedom after the forecast expires.
 
