@@ -13,9 +13,13 @@ from rs3_reader.native import (
     Event,
     ItemChange,
     ItemEvent,
+    NPCFlags,
     NPCHitEvent,
     NPCHitFlags,
+    PlayerHitEvent,
     Reader,
+    SpatialFlags,
+    SpatialTargetKind,
     library_path,
 )
 from rs3_reader.prayer import Prayer
@@ -24,6 +28,103 @@ from rs3_reader.telemetry import event_record
 
 @unittest.skipUnless(library_path().is_file(), "Build rs3_native to run ABI tests")
 class NativeAttemptLogTests(unittest.TestCase):
+    def test_telos_target_changes_without_animation_require_matching_actor_and_plane(self):
+        stream = io.StringIO()
+        attempt = AttemptLog(stream, mode="observation", enrage=300)
+        with Reader(pid=0xFFFFFFFF, worker_hz=0) as reader:
+            info, *_ = reader.sample()
+            info.npc_count = reader.spatial.npc_count = 1
+            reader.position.valid = 1
+            npc, pose = reader.npcs[0], reader.npc_spatial[0]
+            npc.instance_id = pose.instance_id = 7
+            npc.runtime_id = pose.runtime_id = 62
+            npc.config_id, npc.flags = 22892, NPCFlags.CONFIG
+            pose.valid_mask = SpatialFlags.TILE | SpatialFlags.SAME_WORLD | SpatialFlags.TARGET
+            pose.target_kind = SpatialTargetKind.NONE
+            for sequence, (runtime, plane) in enumerate(((62, 0), (63, 0), (62, 0), (62, 1)), 1):
+                info.sequence = sequence
+                pose.runtime_id, pose.tile.plane = runtime, plane
+                attempt.frame(reader, info, phase=1, actions=[], action_loss=0, hits=[], hit_loss=0)
+        targets = [
+            row["changes"]["telos_targets"]["7"]
+            for row in map(json.loads, stream.getvalue().splitlines())
+            if "telos_targets" in row.get("changes", {})
+        ]
+        self.assertEqual([entry["target"] for entry in targets], [{"kind": "none"}, None] * 2)
+        self.assertEqual(targets[1]["reason"], "source_pose_unavailable")
+
+    def test_only_a_newer_same_session_frame_links_both_hit_queues_to_a_switch(self):
+        stream = io.StringIO()
+        now = 100
+        attempt = AttemptLog(stream, mode="practice", enrage=300, monotonic_ns=lambda: now)
+        with Reader(pid=0xFFFFFFFF, worker_hz=0) as reader:
+            info, *_ = reader.sample()
+            info.pid, info.process_creation_time = 22, 33
+            reader.combat.scene_epoch = 9
+
+            def sample(sequence, overhead, player_hits=(), npc_hits=()):
+                info.monotonic_ns = now
+                info.sequence = sequence
+                with (
+                    patch.object(reader, "drain_events", return_value=(npc_hits, 0)),
+                    patch.object(reader, "active_prayer", return_value=overhead),
+                ):
+                    attempt.frame(
+                        reader,
+                        info,
+                        phase=1,
+                        actions=[],
+                        action_loss=0,
+                        hits=player_hits,
+                        hit_loss=0,
+                    )
+
+            sample(10, Prayer.MELEE)
+            now = 180
+            attempt.write(
+                "prayer_flick_sent",
+                prayer="soul_split",
+                dispatch_started_ns=10,
+                dispatch_returned_ns=60,
+                cue_native_sequence=72,
+            )
+            attempt.observe_prayer(181, "soul_split")
+            self.assertIsNotNone(attempt.pending_prayer)
+            now = 200
+            source = dict(
+                pid=22,
+                process_creation_time=33,
+                scene_epoch=9,
+                sample_sequence=11,
+                observed_ns=200,
+                sequence=1,
+            )
+            incoming = PlayerHitEvent(**source)
+            outgoing = NPCHitEvent(
+                **source,
+                active_prayer=Prayer.SOUL_SPLIT,
+                flags=NPCHitFlags.ADJACENT,
+                previous_sample_ns=100,
+            )
+            sample(11, Prayer.SOUL_SPLIT, [incoming], [outgoing])
+            now = 220
+            attempt.write("prayer_flick_sent", prayer="melee", cue_native_sequence=73)
+            reader.combat.scene_epoch = 10
+            now = 260
+            sample(12, Prayer.MELEE)
+        rows = list(map(json.loads, stream.getvalue().splitlines()))
+        outcomes = [row for row in rows if row["event"] == "prayer_flick_outcome"]
+        self.assertEqual([row["outcome"] for row in outcomes], ["acknowledged", "session_changed"])
+        self.assertEqual(outcomes[0]["acknowledgement_delay_ns"], 40)
+        self.assertEqual(outcomes[0]["sent_frame_sequence"], 10)
+        self.assertEqual(outcomes[0]["frame_sequence"], 11)
+        self.assertIsNone(outcomes[1]["acknowledgement_delay_ns"])
+        for event in ("npc_hitmark", "player_hitmark"):
+            mark = next(row for row in rows if row["event"] == event)
+            self.assertEqual(mark["prayer_request_sequence"], outcomes[0]["request_sequence"])
+            self.assertEqual(mark["prayer_ack_sequence"], outcomes[0]["sequence"])
+            self.assertEqual(mark["prayer_ack_observed_ns"], 100)
+
     def test_npc_hits_keep_source_prayer_tick_hp_and_separate_clocks(self):
         stream = io.StringIO()
         origin = 2_000_000_000

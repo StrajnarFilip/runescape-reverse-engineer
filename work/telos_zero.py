@@ -16,7 +16,12 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from rs3_reader.action_bar_keys import COMPATIBILITY_SHA256, displayed_bindings, refresh_binding
+from rs3_reader.action_bar_keys import (
+    COMPATIBILITY_SHA256,
+    displayed_bindings,
+    observed_slots,
+    refresh_binding,
+)
 from rs3_reader.bot.attempt_log import CLEANSE_MAX_AGE_CLIENT_TICKS, AttemptLog
 from rs3_reader.bot.arbiter import P1BatchArbiter
 from rs3_reader.bot.actuator_sendinput import NativeKeyAction
@@ -33,6 +38,7 @@ from rs3_reader.bot.damage_cadence import (
     ready_damage,
 )
 from rs3_reader.bot.p1_rotation import GCD_PRECAST_MS, IntegratedP1Rotation
+from rs3_reader.bot.p1_windows import OPENING_AUTOS, OpeningWindows
 from rs3_reader.bot.phase_five import PhaseFiveWindows, TELOS as PHASE_FIVE_TELOS
 from rs3_reader.native import (
     LOGIC_TICK_MS,
@@ -80,7 +86,6 @@ UPPERCUT = 28938
 ANIMA_BOMB = 28942
 PHASE_SHIFT = 21
 PHASE_MASK = 7
-OPENING_AUTOS = 7
 LOOP_AUTOS = 3
 HOLD_STILL_FORECAST_WINDOW_NS = 2_400_000_000
 ANTICIPATION_MAX_ATTEMPTS = 2
@@ -2106,6 +2111,7 @@ def phase_two_melee_cue(actions, overhead):
 def replay_observations(source):
     """Reconstruct compact attempt deltas or pass through original observation rows."""
     state = None
+    opening = OpeningWindows()
     phase_five = PhaseFiveWindows()
     ended = False
     for sequence, line in enumerate(source, 1):
@@ -2122,6 +2128,8 @@ def replay_observations(source):
             state.update(row["changes"])
         if event == "queue_loss" and row.get("npc_actions"):
             raise RuntimeError("Replay contains an NPC action queue overflow")
+        for result in opening.step(state, row):
+            log(**result, source_sequence=sequence, game_tick=row.get("game_tick"))
         for result in phase_five.step(state, row):
             log(**result, source_sequence=sequence, game_tick=row.get("game_tick"))
         if event == "attempt_ended":
@@ -2170,6 +2178,8 @@ def replay_observations(source):
             hp=state.get("hp"),
         )
     if state is not None:
+        for result in opening.clear("capture_interrupted"):
+            log(**result)
         for result in phase_five.clear("capture_interrupted"):
             log(**result)
         log("replay_finished", complete_log=ended, last_sequence=sequence)
@@ -2283,6 +2293,14 @@ def observe(reader, duration, attempt=None, *, phase_five=False, before_sample=N
             last_status = info.status
         if boss is not None:
             if boss.config_id in (ACTIVE_TELOS, PHASE_FIVE_TELOS):
+                if attempt and not active_seen:
+                    attempt.write(
+                        "engaged",
+                        source="observation",
+                        boss_config_id=boss.config_id,
+                        boss_instance_id=boss.instance_id,
+                        phase_candidate=phase,
+                    )
                 active_seen = True
                 process = session[:2]
             actions = telos_actions(events, session, info.sequence, {boss.instance_id})
@@ -4320,7 +4338,8 @@ def run(reader, args, board, attempt=None, *, cleanup=None):
         target = flicker.next_prayer(prayer, tick, now, logic_tick)
         if target is None:
             return
-        if reader.monotonic_ns() - sample_ns > MAX_SAMPLE_AGE_NS:
+        dispatch_ns = reader.monotonic_ns()
+        if not 0 <= dispatch_ns - sample_ns <= MAX_SAMPLE_AGE_NS:
             return  # Retried from the next fresh sample.
         if not send_chord(prayer_chords[target]):
             return
@@ -4330,6 +4349,8 @@ def run(reader, args, board, attempt=None, *, cleanup=None):
             "prayer_flick_sent",
             prayer=target.name.lower(),
             previous=prayer.name.lower(),
+            dispatch_started_ns=attempt.relative_ns(dispatch_ns) if attempt else None,
+            dispatch_returned_ns=attempt.relative_ns(sent_ns) if attempt else None,
             received_tick=tick,
             cue_native_sequence=flicker.cue_event,
         )
@@ -5090,10 +5111,47 @@ def resolve_action_bar_keys(reader, args, attempt=None):
         raise RuntimeError(f"Put {', '.join(missing)} on a displayed action bar or pass its key")
 
 
+def check_p1(reader):
+    """Run a bounded read-only check on one warmed snapshot, even on acquisition-only builds."""
+    telemetry = NativeTelemetry(reader=reader)
+    clock = reader.monotonic_ns
+    writer = P1BatchArbiter(None, clock, None, None)
+    opening = IntegratedP1Rotation(writer, reader.read_action_label, clock)
+    deadline = time.monotonic() + 2.0
+    while True:
+        record = telemetry.sample()
+        if reader.encounter.game_tick.valid or time.monotonic() >= deadline:
+            break
+        time.sleep(POLL_SECONDS)
+    slots = list(observed_slots(reader))
+    world = opening.world(record, now_ns=clock())
+    report = opening.preflight(world)
+    report.update(
+        client_sha256=record.get("executable_sha256"),
+        observed_slots=len(slots),
+        unmapped=[
+            (slot.preset_bar, slot.slot, slot.name, slot.key_label)
+            for slot in slots
+            if slot.virtual_key is None
+        ],
+    )
+    try:
+        report["opening_bindings"] = opening.discover_bindings()
+        report["prayer_slots"] = opening.prayer_locations
+    except ValueError as error:
+        report["binding_error"] = str(error)
+    log("p1_preflight", **report)
+
+
 def main(argv=None, *, attempt_directory=None):
     """Observe by default; explicitly select a backend and PID for live input."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pid", type=int)
+    parser.add_argument(
+        "--check-p1",
+        action="store_true",
+        help="Inspect opening requirements on a pinned client without input or recording",
+    )
     parser.add_argument(
         "--duration",
         type=int,
@@ -5223,6 +5281,10 @@ def main(argv=None, *, attempt_directory=None):
     if args.input_backend == "arduino" and not args.port:
         parser.error("Arduino input requires --port")
     live_input = args.input_backend is not None
+    if args.check_p1 and (
+        live_input or args.replay or args.record_attempt or not args.pid or args.pid < 1
+    ):
+        parser.error("--check-p1 requires --pid and excludes replay, recording and live input")
     if live_input and (args.pid is None or args.pid <= 0):
         parser.error("Live input requires --pid to pin the intended client")
     if args.replay and live_input:
@@ -5260,6 +5322,9 @@ def main(argv=None, *, attempt_directory=None):
             replay(args.replay)
             return 0
         with Reader(pid=args.pid, worker_hz=0) as reader:
+            if args.check_p1:
+                check_p1(reader)
+                return 0
             if live_input or args.record_attempt:
                 directory = (
                     Path(attempt_directory)

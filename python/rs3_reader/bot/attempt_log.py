@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from typing import NamedTuple
 
 from ..inventory_records import item_change_record, item_record
 from ..native import (
@@ -24,11 +25,23 @@ from ..telemetry import (
     npc_hit_source_record,
     spatial_actor_record,
 )
+from .p1_windows import OpeningWindows
 from .phase_five import PhaseFiveWindows
 
 SCHEMA_VERSION = 1
 CLEANSE_MAX_AGE_CLIENT_TICKS = 50
 PRAYER_ACK_TIMEOUT_NS = 1_200_000_000
+TELOS_FORMS = frozenset((22891, 22892, 22908))
+
+
+class _PrayerRequest(NamedTuple):
+    sequence: int
+    target: str
+    cue: int | None
+    tick: int | None
+    sent_ns: int
+    session: tuple | None
+    frame: int | None
 
 
 class AttemptLog:
@@ -56,11 +69,13 @@ class AttemptLog:
         self.engaged = False
         self.last_cleanse = None
         self.pending_prayer = None
+        self.confirmed_prayer = None
         self.prayer_ack_timeout_ns = prayer_ack_timeout_ns
         self.end_reason = None
         self.inventory_events = ()
         self.inventory_lost = None
         self.snapshot_events = None
+        self.opening = OpeningWindows()
         self.phase_five = PhaseFiveWindows()
         self.write("attempt_started", mode=mode, enrage_label=enrage)
 
@@ -71,13 +86,17 @@ class AttemptLog:
     def write(self, event, **fields):
         """Assign a sequence number and persist the event before returning."""
         if event in ("attempt_ended", "encounter_reset"):
+            for record in self.opening.clear(event):
+                self.write(**record)
             for record in self.phase_five.clear(event):
                 self.write(**record)
+        if event in ("attempt_ended", "encounter_reset", "queue_loss", "prayer_flick_sent"):
+            self.confirmed_prayer = None
         now_ns = self.clock()
         if self.origin_ns is None:
             self.origin_ns = now_ns
         if self.pending_prayer is not None:
-            if event in ("attempt_ended", "encounter_reset"):
+            if event in ("attempt_ended", "encounter_reset", "queue_loss"):
                 self.observe_prayer(now_ns, None, ending=event)
                 now_ns = self.clock()
             elif event == "prayer_flick_sent":
@@ -98,43 +117,77 @@ class AttemptLog:
         }
         print(json.dumps(row, separators=(",", ":"), allow_nan=False), file=self.stream, flush=True)
         if event in ("state", "npc_animation", "player_hitmark", "queue_loss", "received_tick"):
+            for record in self.opening.step(self.previous, row):
+                self.write(**record, source_sequence=row["sequence"])
             for record in self.phase_five.step(self.previous, row):
                 self.write(**record)
         if event == "prayer_flick_sent":
-            self.pending_prayer = (
+            returned = fields.get("dispatch_returned_ns")
+            sent_ns = now_ns if returned is None else self.origin_ns + returned
+            self.pending_prayer = _PrayerRequest(
                 self.sequence,
                 fields["prayer"],
                 fields.get("cue_native_sequence"),
                 self.game_tick,
-                now_ns,
+                sent_ns,
+                self.session,
+                self.frame_sequence,
             )
 
     def observe_prayer(self, observed_ns, prayer, *, ending=None):
         """Match an issued player input against the next valid client overhead observation."""
-        if self.pending_prayer is None:
+        if self.confirmed_prayer and self.confirmed_prayer[0].target != prayer:
+            self.confirmed_prayer = None
+        request = self.pending_prayer
+        if request is None:
             return
-        request, target, cue, sent_tick, sent_ns = self.pending_prayer
         if ending:
             outcome = ending
-        elif observed_ns < sent_ns:
+        elif self.session != request.session:
+            outcome = "session_changed"
+        elif observed_ns < request.sent_ns or (
+            request.frame is not None
+            and (self.frame_sequence is None or self.frame_sequence <= request.frame)
+        ):
             return
-        elif prayer == target and observed_ns - sent_ns <= self.prayer_ack_timeout_ns:
+        elif (
+            prayer == request.target and observed_ns - request.sent_ns <= self.prayer_ack_timeout_ns
+        ):
             outcome = "acknowledged"
-        elif observed_ns - sent_ns < self.prayer_ack_timeout_ns:
+        elif observed_ns - request.sent_ns < self.prayer_ack_timeout_ns:
             return
         else:
             outcome = "timeout"
         self.pending_prayer = None
         self.write(
             "prayer_flick_outcome",
-            request_sequence=request,
-            prayer=target,
+            request_sequence=request.sequence,
+            prayer=request.target,
             observed_prayer=prayer,
-            cue_native_sequence=cue,
-            sent_tick=sent_tick,
+            cue_native_sequence=request.cue,
+            sent_tick=request.tick,
+            sent_frame_sequence=request.frame,
             outcome=outcome,
             observed_ns=self.relative_ns(observed_ns),
+            acknowledgement_delay_ns=(
+                observed_ns - request.sent_ns if outcome == "acknowledged" else None
+            ),
         )
+        if outcome == "acknowledged":
+            self.confirmed_prayer = request, self.sequence, observed_ns
+
+    def _prayer_link(self, frame, overhead):
+        """Associate only a current, uninterrupted overhead with its acknowledged request."""
+        if self.confirmed_prayer is None or frame != self.frame_sequence:
+            return {}
+        request, acknowledgement, observed_ns = self.confirmed_prayer
+        if self.session != request.session or overhead != request.target:
+            return {}
+        return {
+            "prayer_request_sequence": request.sequence,
+            "prayer_ack_sequence": acknowledgement,
+            "prayer_ack_observed_ns": self.relative_ns(observed_ns),
+        }
 
     def frame(
         self, reader, info, *, phase, actions, action_loss, hits, hit_loss, intervening_prayers=None
@@ -155,8 +208,13 @@ class AttemptLog:
         )
         session = (info.pid, info.process_creation_time, reader.combat.scene_epoch)
         if session != self.session:
+            self.confirmed_prayer = None
+            if self.pending_prayer is not None:
+                self.observe_prayer(self.clock(), None, ending="session_changed")
             self.session = session
             self.session_index += 1
+        if self.frame_sequence is not None and info.sequence != self.frame_sequence + 1:
+            self.confirmed_prayer = None
         self.frame_sequence = info.sequence
         self.client_logic_tick = info.logic_tick if info.monotonic_ns else None
         encounter = reader.encounter
@@ -176,6 +234,28 @@ class AttemptLog:
             for pose in reader.npc_spatial[: reader.spatial.npc_count]
             if pose.valid_mask & SpatialFlags.TILE
         }
+        # A form change, target acquisition and the first attack can be in separate
+        # samples. Keep the target even when no animation was applied in that sample.
+        telos_targets = {}
+        for npc in reader.npcs[: info.npc_count]:
+            if not npc.flags & NPCFlags.CONFIG or npc.config_id not in TELOS_FORMS:
+                continue
+            pose = poses.get(npc.instance_id)
+            target_field = None
+            if (
+                npc.instance_id
+                and pose is not None
+                and pose.runtime_id == npc.runtime_id
+                and pose.valid_mask & SpatialFlags.SAME_WORLD
+                and tile.valid
+                and pose.tile.plane == tile.plane
+            ):
+                target_field = spatial_actor_record(reader, pose)["target"]
+            telos_targets[npc.instance_id] = {
+                "runtime_id": npc.runtime_id,
+                "target": target_field["value"] if target_field else None,
+                "reason": target_field["reason"] if target_field else "source_pose_unavailable",
+            }
         beams = [
             hazard
             for hazard in reader.hazards[: reader.hazard_info.count]
@@ -193,6 +273,7 @@ class AttemptLog:
             "reason": info.reason,
             "client_version": reader.client_version(),
             "phase_candidate": phase,
+            "telos_targets": telos_targets,
             "phase": encounter.phase.value if encounter.phase.valid else None,
             "enrage": encounter.enrage.value if encounter.enrage.valid else None,
             "meter": encounter.meter.value if encounter.meter.valid else None,
@@ -371,6 +452,13 @@ class AttemptLog:
                 source == session
                 and event.sample_sequence == info.sequence
                 and pose is not None
+                and (
+                    event.config_id not in TELOS_FORMS
+                    or (
+                        event.instance_id in telos_targets
+                        and telos_targets[event.instance_id]["runtime_id"] == pose.runtime_id
+                    )
+                )
                 and pose.valid_mask & SpatialFlags.SAME_WORLD
                 and tile.valid
                 and pose.tile.plane == tile.plane
@@ -411,10 +499,18 @@ class AttemptLog:
                 same_session=source == session,
                 overhead_at_sample=overhead,
                 hit=hit_record(event.hit),
+                **self._prayer_link(event.sample_sequence, overhead),
             )
         for event in npc_hits:
             source = npc_hit_source_record(event)
             same_process = (event.pid, event.process_creation_time) == session[:2]
+            same_session = (
+                same_process and bool(session[2]) and source["source_scene_epoch"] == session[2]
+            )
+            if same_session and source["adjacent_recipient_sample"]:
+                source.update(
+                    self._prayer_link(source["source_frame_sequence"], source["overhead_at_sample"])
+                )
             self.write(
                 "npc_hitmark",
                 native_sequence=event.sequence,
@@ -423,9 +519,7 @@ class AttemptLog:
                 event_timestamp_ns=event.observed_at_ns,
                 observed_ns=self.relative_ns(getattr(event, "observed_ns", None)),
                 same_process=same_process,
-                same_session=(
-                    same_process and bool(session[2]) and source["source_scene_epoch"] == session[2]
-                ),
+                same_session=same_session,
                 hit=hit_record(event.hit),
                 **source,
             )

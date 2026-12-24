@@ -1,5 +1,34 @@
 # Telos run log
 
+## 2026-12-24, 300% practice, P1 death during Tendrils
+
+**Observed on 952-5, digest beginning `fafe5ae0`.** The first
+[staging capture](../../../training-data/telos-20261224T174244.065468Z.jsonl)
+records the main-hand Leng replacing the Dragon battleaxe, entry at row 395,
+landing at (7648, 1485, 0) at row 528 and the diagonal to (7647, 1486, 0)
+at row 592. The dormant anchor was (7635, 1491, 0). The second
+[staging capture](../../../training-data/telos-20261224T180807.160587Z.jsonl)
+reached the ledge at row 304 and expired before the jump. Both entries
+changed VARP 6359 from 1498612012 to 2035482924. Its low 12 bits were
+300 on both sides. A dormant actor was visible outside as well.
+
+The [combat log](../../../training-data/telos-20261224T181131.243296Z.jsonl)
+begins on the second ledge with a new reader lifetime. The player landed at
+(14560, 1485, 0) in row 72 and moved to (14559, 1486, 0) in row 118,
+again at (+12, -5, 0) from the current anchor (14547, 1491, 0). Deflect
+Melee was active before the approach and stayed on through all seven
+type 133 hitmarks. There were no controller inputs or queue losses.
+
+The first 28962 application was on dormant 22892 at tick 505. The same
+actor changed to 22891 with 600,000 HP and targeted the local player at
+tick 508, row 186. The active 28962 event followed about 97 ms later.
+The player's own target remained unselected. The first 28929 followed at
+509. The target cleared and 28931 appeared at 537. The first type 144
+player mark followed at 541. At 548, player HP rose from 207 to 5,200
+with a type 143 mark and zero adrenaline. No release 28932 was recorded.
+At 559 player HP reached zero. The account returned outside at 10,400 HP.
+This run provides neither an executed rotation nor a P1 clear.
+
 ## 2026-12-12, 300% practice, incomplete staging
 
 **Observed on 952-5, digest beginning `8e09772d`.** The

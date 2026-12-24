@@ -1,5 +1,31 @@
 # Soul Split and protection calibration
 
+## 952-5 held Deflect Melee, 300% practice (2026-12-24)
+
+The [staging log](../../training-data/telos-20261224T174244.065468Z.jsonl)
+shows curse variable 3275 at 512 (row 687), 262144 (723) and zero (759).
+The last decoded overhead remained unknown because 3273 was absent.
+The [combat log](../../training-data/telos-20261224T181131.243296Z.jsonl)
+shows Deflect Melee on every opening mark. No prayer toggle ran during combat.
+
+| 28929 tick | Hit tick | Type 133 amount | Client ticks from animation stamp to mark start |
+| --- | --- | --- | --- |
+| 509 | 510 | 833 | 25 |
+| 513 | 514 | 1137 | 30 |
+| 517 | 518 | 682 | 29 |
+| 521 | 522 | 803 | 30 |
+| 525 | 526 | 939 | 30 |
+| 529 | 530 | 878 | 30 |
+| 533 | 534 | 1177 | 30 |
+
+This trace has 28 NPC marks with adjacent player HP and source overhead.
+On two of them HP increased by 20 while Deflect Melee was active. At tick
+548 two NPC marks share one +4,993 HP change and a player type 143 mark.
+Never count that increase twice or credit it to Soul Split. The four-tick
+spacing is a forecast for this opening. Recheck every cue because beam
+effects can alter cadence. The server check and earliest safe switch back
+remain unmeasured on this build.
+
 ## NPC hit timing and Soul Split evidence (2026-12-24)
 
 **Observed in replay.** The [250% trace](../../training-data/telos-20261115T050912.459288Z.jsonl)

@@ -239,6 +239,26 @@ class IntegratedP1Tests(unittest.TestCase):
         self.opening.dispatch(world)
         self.assertEqual(len(self.fixture.calls), 1)
 
+    def test_preflight_separates_profile_from_freshness_and_keeps_all_guards(self):
+        record, world = self.world()
+        self.assertEqual(self.opening.preflight(world)["missing"], [])
+        self.assertIsNone(self.opening.engine)
+        record["executable_sha256"] = "b" * 64
+        record["player"]["tile"]["value"].update(x=1013, y=994)
+        world = self.use(record)
+        report = self.opening.preflight(world)
+        self.assertEqual(report["guard"], "p1_input_profile_not_calibrated")
+        self.assertEqual(report["missing"], ["starting_tile"])
+        self.assertFalse(report["input_enabled"])
+        self.opening.observe(world)
+        self.opening.dispatch(world)
+        self.assertIsNone(self.opening.engine)
+        self.assertFalse(self.fixture.calls)
+        self.fixture.now += 151_000_000
+        stale = self.opening.preflight(world)
+        self.assertEqual(stale["guard"], "snapshot_unavailable_or_stale")
+        self.assertNotIn("checks", stale)
+
     def test_start_check_uses_current_anchor_not_recorded_absolute_instance_tiles(self):
         record, _ = self.world()
         record["npcs"]["entities"][0]["tile"]["value"].update(x=5000, y=6000, plane=2)

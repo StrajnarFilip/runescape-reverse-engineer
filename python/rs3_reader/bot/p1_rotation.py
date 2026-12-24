@@ -424,15 +424,20 @@ class IntegratedP1Rotation(P1ActionEvidence):
         if (
             world.status not in ("available", "partial")
             or not world.session.complete
-            or world.raw.get("executable_sha256") != self.template.document["client_sha256"]
             or not _integer(world.observed_ns)
             or not 0 <= now - world.observed_ns <= MAXIMUM_AGE_NS
         ):
             return "snapshot_unavailable_or_stale"
+        if world.raw.get("executable_sha256") != self.template.document["client_sha256"]:
+            return "p1_input_profile_not_calibrated"
         if self.engine is not None and world.session != self.engine.session:
             return "encounter_session_changed"
         if not self.writer.encounter_ready(world):
             return "native_instance_unavailable"
+        return self._event_fault(world)
+
+    @staticmethod
+    def _event_fault(world):
         for name in EVENT_STREAMS:
             stream = getattr(world.events, name)
             if (
@@ -445,6 +450,53 @@ class IntegratedP1Rotation(P1ActionEvidence):
             ):
                 return "event_queue_loss_or_unknown:" + name
         return None
+
+    def _preparation_checks(self, world):
+        """Check the initial two batches only. Later equipment changes unlock the specials."""
+        actor = self.template._encounter_npc(world)
+        weapon_special = next(
+            action
+            for step in self.template.document["steps"]
+            for action in step["actions"]
+            if action["kind"] == "weapon_special"
+        )
+        timer = self._special_timer(weapon_special, world)
+        checks = {
+            "dormant_telos": actor is not None and actor.config_id == 22892,
+            "deflect_melee": self._fresh(world.player.active_prayer)
+            and world.player.active_prayer.value == "melee",
+            "adrenaline_at_least_115": self._fresh(world.player.adrenaline_percent)
+            and world.player.adrenaline_percent.value >= 115,
+            "main_hand_leng": self._equipped(world, 3, 52061),
+            "off_hand_leng": self._equipped(world, 5, 52063),
+            "received_tick": self._fresh(world.game_tick),
+            "weapon_timer_expired_or_not_set": (timer is not None and timer["remaining_ms"] == 0)
+            or self._special_not_set(weapon_special, world),
+        }
+        for step in self.template.document["steps"][:2]:
+            for action in step["actions"]:
+                checks[action["id"]] = self._ready(action, world)
+        return checks
+
+    def preflight(self, world):
+        """Explain independent native checks without arming, checking focus or sending input."""
+        guard = self._guard(world)
+        result = dict(sample_sequence=world.sample_sequence, guard=guard, input_enabled=False)
+        if guard == "snapshot_unavailable_or_stale":
+            return result
+        position = self.start_position(world)
+        checks = {
+            "instance": self.writer.encounter_ready(world),
+            "event_streams": self._event_fault(world) is None,
+            "starting_tile": position["valid"],
+            **self._preparation_checks(world),
+        }
+        result.update(
+            position=position,
+            checks=checks,
+            missing=[name for name, passed in checks.items() if not passed],
+        )
+        return result
 
     def start_position(self, world):
         """Check the demonstrated start against fresh dormant-Telos spatial data.
@@ -540,34 +592,9 @@ class IntegratedP1Rotation(P1ActionEvidence):
             if not position["valid"]:
                 self.reason = "waiting_for_rotation_start_position:" + position["reason"]
                 return self._report()
-            actor = self.template._encounter_npc(world)
-            weapon_special = next(
-                action
-                for step in self.template.document["steps"]
-                for action in step["actions"]
-                if action["kind"] == "weapon_special"
-            )
-            weapon_timer = self._special_timer(weapon_special, world)
             ready = (
-                actor is not None
-                and actor.config_id == 22892
-                and self._fresh(world.player.active_prayer)
-                and world.player.active_prayer.value == "melee"
-                and self._fresh(world.player.adrenaline_percent)
-                and world.player.adrenaline_percent.value >= 115
-                and self._equipped(world, 3, 52061)
-                and self._equipped(world, 5, 52063)
-                and self._fresh(world.game_tick)
-                and (
-                    (weapon_timer is not None and weapon_timer["remaining_ms"] == 0)
-                    or self._special_not_set(weapon_special, world)
-                )
+                all(self._preparation_checks(world).values())
                 and self.writer.focus_checker(world) is True
-                and all(
-                    self._ready(action, world)
-                    for step in self.template.document["steps"][:2]
-                    for action in step["actions"]
-                )
             )
             if not ready:
                 self.reason = "waiting_for_dormant_telos_and_preparation"

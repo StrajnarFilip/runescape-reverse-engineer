@@ -856,12 +856,21 @@ static void action_labels_have_checked_identity_chord_and_copy_contract(void)
     assert(label.pid == FIXTURE_PID && label.sample_sequence == sequence);
     assert(label.preset_bar == 1 && label.slot == 12 && label.item_id == -1);
     unsigned char *key_text = fixture_bytes(test_fixture, LABEL_TEST_NODES + 0x200 + 0x190, 24);
-    memset(key_text, 0, 24);
-    memcpy(key_text, "Ins", 3);
-    key_text[23] = 20;
-    assert(rs3_read_action_label(test_fixture->context, sequence, 1, 12, &label, sizeof label) ==
-           RS3_OK);
-    assert(label.flags == 15 && label.virtual_key == VK_INSERT && label.modifiers == 0);
+    const char *names[] = {"Ins", "Hm", "Del", "s-Hm", ";"};
+    const uint32_t keys[] = {VK_INSERT, VK_HOME, VK_DELETE, VK_HOME, 0};
+    const uint32_t modifiers[] = {0, 0, 0, RS3_KEY_SHIFT, 0};
+    for (size_t index = 0; index < sizeof names / sizeof *names; index++)
+    {
+        size_t length = strlen(names[index]);
+        memset(key_text, 0, 24);
+        memcpy(key_text, names[index], length);
+        key_text[23] = (unsigned char)(23 - length);
+        assert(rs3_read_action_label(test_fixture->context, sequence, 1, 12, &label,
+                                     sizeof label) == RS3_OK);
+        assert(label.virtual_key == keys[index] && label.modifiers == modifiers[index]);
+        assert(label.flags == (keys[index] ? 15u : 11u));
+        assert(label.reason == (keys[index] ? RS3_UI_CONFIRMED : RS3_UI_KEY_UNMAPPED));
+    }
     assert(rs3_read_action_label(test_fixture->context, sequence + 1, 1, 12, &label,
                                  sizeof label) == RS3_E_STATE);
     assert(label.flags == 0 && label.observed_ns == 0);

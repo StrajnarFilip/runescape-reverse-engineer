@@ -9,9 +9,22 @@ attribution remain unverified. P5 still enters observation mode.
 Running
 -------
 
-Build the DLL/catalog and replace ``CURRENT_PID`` with the intended process::
+Build the DLL/catalog and replace ``CURRENT_PID`` with the intended process.
+Check the native opening state without constructing an input backend::
 
     $env:PYTHONPATH = 'python'
+    python work/telos_zero.py --pid CURRENT_PID --check-p1
+
+The check reports the snapshot and executable guard separately from the
+instance, starting tile, event queues, equipment, overhead, adrenaline and
+opening ability checks. Binding triples contain the displayed bar, slot
+and raw client label. The five unresolved punctuation labels on the
+December 24 loadout remain visible only for inspection. Target Cycle
+is a separately configured key. The check neither tests focus nor arms
+input, even if the missing list is empty.
+
+On the original input profile, the user-movement experiment is::
+
     python work/telos_zero.py --pid CURRENT_PID --input-backend win32 --ordered-p1 --user-movement
 
 F12 stops this controller. Focus loss pauses input. The process lifetime and
@@ -35,17 +48,30 @@ Telos actor (config 22892) and requires the player's tile at offset
 step. Missing/stale poses, another orientation or a mismatching tile block
 the opening. Later movement is allowed after the first input. The
 ``p1_start_position_confirmed`` event retains the anchor lifetime, observed
-and expected tiles, sample sequence and native time. These are offline-tested
-guards; automatic route reproduction and portability across live instances
-remain unverified.
+and expected tiles, sample sequence and native time. The diagonal was reproduced
+at two different 300% practice anchors on December 24. Navigation was external
+to the fight loop. This does not establish unattended route selection.
 
-The executable installed on November 27 reports version 951-4. Its acquisition
-profile now reads core fields, spatial data, UI labels and received ticks.
-The controller refuses combat input on it before constructing live controls;
-the opening's pinned 951-3 hash is also unchanged. Special-effect deadline units,
-Telos phase semantics and protection timing are not inherited through the port.
-See ``docs/client-profiles.rst`` and the profile's validation report. No automatic
-route replay or fight on the new build has been verified.
+The December 24 executable reports 952-5 with digest beginning ``fafe5ae0``.
+It supports acquisition and read-only P1 analysis. It remains outside the
+live input profiles. A fresh acquisition-only frame now reports
+``p1_input_profile_not_calibrated`` instead of a stale snapshot.
+The first combat observation ended at zero player HP during Tendrils.
+Replay the actual trace with::
+
+    python work/telos_zero.py --replay training-data/telos-20261224T181131.243296Z.jsonl
+
+The same ``OpeningWindows`` rules run on new logs and replay. They use C
+NPC identity and pose, VARPs 6359 and 6363, the received tick, animation
+application stamps and player hitmark start ticks. ``p1_wake_candidate``
+requires dormant 28962 and a subsequent active form targeting the local
+player. It identifies the candidate tick for Target Cycle, vulnerability
+bomb and Greater Barge. This is separate from the player's selected target.
+The opening forecasts the next swing from each observed cue and the first
+Tendrils after seven swings. A forecast authorizes no keys. The observer
+requires an actual application on the same actor, and closes on lost events,
+changed identity, missing ticks or another attack pattern. See the run log
+and ``training-data/README.md`` for the limits of the impact evidence.
 
 Win32 submits each prepared batch in one balanced input call. Three 50 ms
 presses would otherwise overrun the shared 100 ms snapshot guard. OS insertion

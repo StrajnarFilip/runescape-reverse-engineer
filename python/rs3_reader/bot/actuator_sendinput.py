@@ -60,7 +60,7 @@ class KeyBinding:
             0x30 <= key <= 0x39
             or 0x41 <= key <= 0x5A
             or 0x70 <= key <= 0x7B
-            or key in (0x21, 0x22, 0xBB)
+            or key in (0x21, 0x22, 0x24, 0x2D, 0x2E, 0xBB)
         ):
             raise ValueError("Binding requires a supported Windows action-bar virtual key")
         if type(self.modifiers) is not int or self.modifiers < 0 or self.modifiers & ~7:

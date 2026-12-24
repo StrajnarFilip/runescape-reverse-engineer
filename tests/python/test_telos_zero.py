@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from rs3_reader.bot.attempt_log import AttemptLog
+from rs3_reader.bot.p1_windows import OpeningWindows
 from rs3_reader.bot.phase_five import PhaseFiveWindows
 from rs3_reader.action_bar_keys import SlotBinding
 from rs3_reader.native import (
@@ -37,6 +38,96 @@ RELEASE = controller["TENDRILS_RELEASE"]
 UPPERCUT = controller["UPPERCUT"]
 HOLD_STILL = controller["HOLD_STILL"]
 SECOND_NS = 1_000_000_000
+
+
+class OpeningWindowTests(unittest.TestCase):
+    """Keep the original capture untouched and vary one condition at a time in memory."""
+
+    @classmethod
+    def setUpClass(cls):
+        path = (
+            Path(__file__).resolve().parents[2]
+            / "training-data"
+            / "telos-20261224T181131.243296Z.jsonl"
+        )
+        cls.lines = path.read_text(encoding="utf-8").splitlines()
+
+    def trace(self, edit=None, *, end=364):
+        state, events = {}, []
+        tracker = OpeningWindows()
+        for line in self.lines[:end]:
+            row = json.loads(line)
+            if edit is not None:
+                edit(row)
+            state.update(row.get("changes", {}))
+            events.extend(tracker.step(state, row))
+        return events
+
+    def test_recorded_wake_and_all_seven_impacts_are_reproducible_without_input(self):
+        events = self.trace()
+        self.assertEqual(len(events), 16)
+        wake, special = events[0], events[-1]
+        self.assertEqual(wake["event"], "p1_wake_candidate")
+        self.assertEqual((wake["dormant_tick"], wake["active_target_tick"]), (505, 508))
+        self.assertEqual(wake["player_target_observed"], {"kind": "none"})
+        self.assertEqual(special["event"], "p1_tendrils_candidate")
+        self.assertEqual((special["opening_autos"], special["forecast_tick"]), (7, 537))
+        self.assertTrue(special["target_cleared"])
+        self.assertFalse(any(row.get("input_issued") for row in events))
+        for index, (cue, mark) in enumerate(zip(events[1:-1:2], events[2:-1:2])):
+            tick = 509 + 4 * index
+            self.assertEqual((cue["observed_tick"], cue["forecast_tick"]), (tick, tick))
+            self.assertEqual(cue["cue_native_sequence"], mark["cue_native_sequence"])
+            self.assertEqual((cue["impact_candidate_tick"], mark["impact_tick"]), (tick + 1,) * 2)
+            self.assertEqual(mark["overhead_at_sample"], "melee")
+            self.assertTrue(mark["within_observed_range"])
+            self.assertIsNone(mark["protection_verified"])
+            self.assertIsNone(mark["prayer_ack_sequence"])
+        output = io.StringIO()
+        with redirect_stdout(output):
+            list(controller["replay_observations"](self.lines))
+        rows = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertEqual(
+            [row["event"] for row in rows if row["event"].startswith("p1_")],
+            [row["event"] for row in events],
+        )
+
+    def test_unreliable_wake_and_wrong_target_never_create_an_opening(self):
+        for change in (
+            {"session": 2},
+            {"encounter_variables": {"6359": 300, "6363": 0}},
+            {"telos_targets": {}},
+            {"phase_candidate": 2},
+            {"actors": {"1": [22891, 1, None, 28962, 28961]}},
+        ):
+
+            def edit(row):
+                if row["sequence"] == 186:
+                    row["changes"].update(change)
+
+            self.assertFalse(self.trace(edit, end=187), change)
+
+    def test_interrupted_or_ambiguous_evidence_cannot_acknowledge_a_hit(self):
+        for change in (
+            {"event": "queue_loss"},
+            {"game_tick": 530},
+            {"same_session": False},
+            {"source_frame_sequence": 1},
+            {"changes": {"session": 2}},
+            {"changes": {"telos_targets": {"1": {"runtime_id": 62, "target": {"kind": "none"}}}}},
+        ):
+
+            def edit(row):
+                if row["sequence"] == 197:
+                    row.update(change)
+
+            events = self.trace(edit, end=198)
+            self.assertEqual(events[-1]["event"], "p1_window_closed", change)
+            self.assertFalse(any(row["event"] == "p1_impact_candidate" for row in events))
+        lines = list(self.lines)
+        lines.insert(197, lines[196])
+        self.lines = lines
+        self.assertEqual(self.trace(end=199)[-1]["reason"], "no_unique_melee_mark")
 
 
 class InputBackendSelectionTests(unittest.TestCase):
@@ -113,6 +204,11 @@ class InputBackendSelectionTests(unittest.TestCase):
             {"Reader": Mock(), "SendInputBackend": Mock(), "ArduinoBackend": Mock()},
         ):
             for arguments in (
+                ["--check-p1"],
+                ["--check-p1", "--pid", "123", "--input-backend", "win32"],
+                ["--check-p1", "--pid", "123", "--port", "COM8"],
+                ["--check-p1", "--pid", "123", "--record-attempt"],
+                ["--check-p1", "--pid", "123", "--replay", "capture.jsonl"],
                 ["--ordered-p1"],
                 ["--damage-priority"],
                 [
@@ -149,6 +245,22 @@ class InputBackendSelectionTests(unittest.TestCase):
         mocks["SendInputBackend"].assert_not_called()
         mocks["ArduinoBackend"].assert_not_called()
         mocks["observe"].assert_called_once()
+
+    def test_preflight_dispatches_only_the_read_only_check(self):
+        main = controller["main"]
+        reader = object()
+        mocks = {
+            "Reader": Mock(return_value=nullcontext(reader)),
+            "SendInputBackend": Mock(),
+            "ArduinoBackend": Mock(),
+            "check_p1": Mock(),
+            "observe": Mock(),
+        }
+        with patch.dict(main.__globals__, mocks):
+            self.assertEqual(main(["--pid", "123", "--check-p1"]), 0)
+        mocks["check_p1"].assert_called_once_with(reader)
+        for name in ("observe", "SendInputBackend", "ArduinoBackend"):
+            mocks[name].assert_not_called()
 
     def test_explicit_win32_uses_no_serial_and_records_the_incomplete_attempt(self):
         main = controller["main"]
@@ -1929,7 +2041,7 @@ class PracticeRunTests(unittest.TestCase):
         self.assertEqual(attempt.frame.call_count, 5)
         self.assertEqual(
             [call.args[0] for call in attempt.write.call_args_list],
-            ["phase_5_handoff_started", "phase_5_observed"],
+            ["engaged", "phase_5_handoff_started", "phase_5_observed"],
         )
 
     def test_new_telos_actor_requires_the_phase_five_field(self):

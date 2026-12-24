@@ -291,7 +291,7 @@ static void navigation_and_oem_bindings_preserve_extended_key_flags(void)
 {
     INPUT events[MAX_CHORD_INPUTS], releases[MAX_CHORD_INPUTS];
     uint32_t count = 0;
-    const uint32_t navigation_keys[] = {VK_PRIOR, VK_NEXT, VK_INSERT};
+    const uint32_t navigation_keys[] = {VK_PRIOR, VK_NEXT, VK_INSERT, VK_HOME, VK_DELETE};
     for (unsigned index = 0; index < sizeof navigation_keys / sizeof *navigation_keys; index++)
     {
         uint32_t key = navigation_keys[index];

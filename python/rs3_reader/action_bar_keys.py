@@ -22,10 +22,19 @@ DISPLAY_BARS = 5
 SLOTS_PER_BAR = 14
 MAXIMUM_PRESET_BARS = 18
 LABEL_FLAGS_REQUIRED = 15
+LABEL_CHORD_KNOWN = 4
+UI_KEY_UNMAPPED = 6
 MAXIMUM_BINDING_AGE_NS = 150_000_000
 COMPATIBILITY_SHA256 = "7a60c69fcf11eda42a328732721f5e89e1c85a6bc919038ff3451d4643e42dbf"
 CTRL, SHIFT, ALT = 1, 2, 4  # rs3_key_modifiers from the C UI-label accessor.
-VIRTUAL_KEY_NAMES = {0x21: "PageUp", 0x22: "PageDown", 0x2D: "Insert", 0xBB: "Equals"}
+VIRTUAL_KEY_NAMES = {
+    0x21: "PageUp",
+    0x22: "PageDown",
+    0x24: "Home",
+    0x2D: "Insert",
+    0x2E: "Delete",
+    0xBB: "Equals",
+}
 VIRTUAL_KEY_NAMES.update({0x6F + number: f"F{number}" for number in range(1, 13)})
 VIRTUAL_KEY_NAMES.update({ord(value): value for value in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"})
 
@@ -99,13 +108,18 @@ def native_key_label(virtual_key, modifiers):
     return "+".join(prefixes + [label])
 
 
-def _native_binding(reader, display_bar, slot):
+def _native_binding(reader, display_bar, slot, *, include_unmapped=False):
     label = reader.read_action_label(display_bar, slot)
     info = reader.info
     now = reader.monotonic_ns()
+    unmapped = (
+        include_unmapped
+        and label.flags == LABEL_FLAGS_REQUIRED & ~LABEL_CHORD_KNOWN
+        and label.reason == UI_KEY_UNMAPPED
+        and label.virtual_key == 0
+    )
     if (
-        label.flags != LABEL_FLAGS_REQUIRED
-        or label.reason != 0
+        (not unmapped and (label.flags != LABEL_FLAGS_REQUIRED or label.reason != 0))
         or label.display_bar != display_bar
         or label.slot != slot
         or not 1 <= label.preset_bar <= MAXIMUM_PRESET_BARS
@@ -120,8 +134,12 @@ def _native_binding(reader, display_bar, slot):
     ):
         return None
     name = label.name.decode("utf-8", "strict")
-    chord = native_key_label(label.virtual_key, label.modifiers)
-    if not name or chord is None:
+    chord = (
+        label.key_label.decode("utf-8", "strict")
+        if unmapped
+        else native_key_label(label.virtual_key, label.modifiers)
+    )
+    if not name or not chord or not chord.isprintable():
         return None
     # The UI's action name omits dose counts, unlike inventory item names.
     if name == "Super restore":
@@ -134,9 +152,9 @@ def _native_binding(reader, display_bar, slot):
         slot,
         None,
         None,
-        source="native_ui_label",
-        virtual_key=label.virtual_key,
-        modifiers=label.modifiers,
+        source="native_ui_unmapped" if unmapped else "native_ui_label",
+        virtual_key=None if unmapped else label.virtual_key,
+        modifiers=None if unmapped else label.modifiers,
         pid=label.pid,
         process_creation_time=label.process_creation_time,
         sample_sequence=label.sample_sequence,
@@ -144,6 +162,22 @@ def _native_binding(reader, display_bar, slot):
         item_id=label.item_id,
         sprite_id=label.sprite_id,
     )
+
+
+def observed_slots(reader, *, include_unmapped=True):
+    """Yield every fresh named slot in display order, including duplicate roles.
+
+    Unmapped labels preserve the literal key text for inspection only. They
+    carry no virtual key and cannot pass refresh_binding for dispatch.
+    """
+    for bar in range(1, DISPLAY_BARS + 1):
+        for slot in range(1, SLOTS_PER_BAR + 1):
+            try:
+                binding = _native_binding(reader, bar, slot, include_unmapped=include_unmapped)
+            except (RuntimeError, UnicodeError):
+                continue
+            if binding is not None:
+                yield binding
 
 
 def displayed_bindings(reader, *, legacy_unmodified=False):
@@ -155,14 +189,8 @@ def displayed_bindings(reader, *, legacy_unmodified=False):
     """
     if not legacy_unmodified:
         found = {}
-        for bar in range(1, DISPLAY_BARS + 1):
-            for slot in range(1, SLOTS_PER_BAR + 1):
-                try:
-                    binding = _native_binding(reader, bar, slot)
-                except (RuntimeError, UnicodeError):
-                    continue
-                if binding is not None:
-                    found.setdefault(binding.name, binding)
+        for binding in observed_slots(reader, include_unmapped=False):
+            found.setdefault(binding.name, binding)
         return found
     digest = reader.info.executable_sha256.decode("ascii", "strict")
     if digest != COMPATIBILITY_SHA256:

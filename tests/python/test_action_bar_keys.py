@@ -10,6 +10,7 @@ from rs3_reader.action_bar_keys import (
     displayed_bindings,
     key_label,
     native_key_label,
+    observed_slots,
     refresh_binding,
 )
 
@@ -98,7 +99,9 @@ class NativeBindingTests(unittest.TestCase):
             (ord("A"), 3, "Ctrl+Shift+A"),
             (0x21, 0, "PageUp"),
             (0x22, 0, "PageDown"),
+            (0x24, 0, "Home"),
             (0x2D, 0, "Insert"),
+            (0x2E, 0, "Delete"),
             (0xBB, 0, "Equals"),
         ):
             self.assertEqual(native_key_label(virtual, modifiers), expected)
@@ -120,6 +123,22 @@ class NativeBindingTests(unittest.TestCase):
         self.assertEqual(
             (binding.pid, binding.process_creation_time, binding.sample_sequence), (50, 70, 9)
         )
+
+    def test_unmapped_punctuation_is_visible_but_never_dispatchable(self):
+        reader, label = self.reader("Item", 0, 0)
+        label.flags, label.reason, label.key_label = 11, 6, b";"
+        (slot,) = observed_slots(reader)
+        self.assertEqual(
+            (slot.name, slot.key_label, slot.source), ("Item", ";", "native_ui_unmapped")
+        )
+        self.assertIsNone(slot.virtual_key)
+        self.assertIsNone(slot.modifiers)
+        self.assertFalse(displayed_bindings(reader))
+        self.assertIsNone(refresh_binding(reader, slot))
+        label.reason = 3
+        self.assertFalse(list(observed_slots(reader)))
+        label.reason, label.sample_sequence = 6, 8
+        self.assertFalse(list(observed_slots(reader)))
 
     def test_unavailable_wrong_identity_or_stale_label_never_falls_back(self):
         mutations = (

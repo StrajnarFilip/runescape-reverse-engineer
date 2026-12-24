@@ -1,5 +1,41 @@
 # Telos attempt logs
 
+## December 24 opening and prayer evidence
+
+The [first staging file](telos-20261224T174244.065468Z.jsonl) reached the
+diagonal starting tile. The [second staging file](telos-20261224T180807.160587Z.jsonl)
+timed out on the ledge. The [combat recording](telos-20261224T181131.243296Z.jsonl)
+starts on that ledge and includes the jump, staging, wake, seven swings and
+death. These are two staging captures and **one** combat opening. The final
+row of the combat recording has `result=incomplete` and `reason=player_hp_zero`.
+The original recorder only set its engaged flag for live controls. New
+observation runs also write `engaged` once an active Telos appears.
+
+Schema 1 `state.changes.telos_targets` replaces the whole map when Telos
+changes target, including samples without a new animation. It is indexed by
+NPC instance and carries runtime ID, target and reason. A resolved target
+of kind `none` differs from an unavailable pose. `combat_target` is the
+player's own selection.
+
+Run `python work/telos_zero.py --replay training-data/telos-20261224T181131.243296Z.jsonl`
+with `PYTHONPATH=python`. Compare `forecast_tick` and `observed_tick` on
+`p1_melee_candidate` and `p1_tendrils_candidate`. Join the melee candidate
+to `p1_impact_candidate` by `cue_native_sequence`. The latter closes after
+the whole next received tick to detect multiple type 133 marks. Inspect
+`impact_tick` for the underlying sample. A gap or ambiguous mark produces
+`p1_window_closed`. Neither the source of the damage nor the server prayer
+deadline follows from these rows.
+
+When the controller sends a prayer, `dispatch_started_ns` and
+`dispatch_returned_ns` are relative to the attempt's monotonic origin.
+`prayer_flick_outcome.acknowledgement_delay_ns` measures from dispatch
+return to a later matching native frame. Hit rows may link to the
+`prayer_request_sequence`, `prayer_ack_sequence` and `prayer_ack_observed_ns`
+while the confirmed overhead is uninterrupted. A different session, skipped
+sample, queue loss or intervening prayer breaks the link. NPC marks also
+require an adjacent recipient sample. The baseline used a held overhead
+and has no controller requests.
+
 ## Manual preparation route
 
 `telos-route-20261118-manual.jsonl` is a compact decoded record of the demonstrated
